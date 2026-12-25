@@ -15,3 +15,12 @@ custom_pi_directory: "custom_pi"
 
 # Автоматически генерировать если файл не найден
 auto_generate: true
+
+# Универсальные настройки вычислений на GPU (любая видеокарта: OpenCL / CUDA / CPU-fallback)
+gpu:
+  enabled: auto              # auto | true | false
+  backend: auto              # auto | opencl | cuda | cpu
+  device_index: 0
+  compute_profile: auto      # auto | throughput | balanced | low_memory | cpu
+  min_free_mem_gb: 0.5
+  max_alloc_mb: 256
