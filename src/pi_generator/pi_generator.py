@@ -130,7 +130,6 @@ class PiGenerator:
                 for i in range(0, 101, 10):
                     progress_callback(i, i, 100)
                     time.sleep(0.01)  # Короткая задержка для видимости
-                progress_callback(100, 100, 100)
             print(f"\nЗагрузка {digits} цифр π из кэша...")
             with open(cache_file, 'r') as f:
                 return f.read().strip()

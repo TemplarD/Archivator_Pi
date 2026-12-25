@@ -154,20 +154,26 @@ class MultiThreadedPiSearcher:
             position = self._find_sequence_in_pi(current_hex, task.pi_digits)
             
             if position is not None:
-                # Нашли! Возвращаем результат
-                search_time = time.time() - start_time
-                end_pos = position + len(current_hex) // 2  # Конвертируем hex в байты
-                
-                return SearchWorkerResult(
-                    task_id=task.task_id,
-                    found=True,
-                    start_pos=position,
-                    end_pos=end_pos,
-                    search_time=search_time,
-                    thread_id=thread_id,
-                    attempts=attempts
-                )
-            
+                # Нашли! Но принимать можно ТОЛЬКО полный матч блока:
+                # если нашли лишь префикс — позиция не описывает весь блок
+                # (decompress_data теряет остаток). Иначе — пробуем дальше/бэкап.
+                if len(current_hex) == len(task.hex_sequence):
+                    search_time = time.time() - start_time
+                    # позиции — в единицах hex-символов π (start .. start+len-1)
+                    end_pos = position + len(current_hex) - 1
+
+                    return SearchWorkerResult(
+                        task_id=task.task_id,
+                        found=True,
+                        start_pos=position,
+                        end_pos=end_pos,
+                        search_time=search_time,
+                        thread_id=thread_id,
+                        attempts=attempts
+                    )
+                # префикс найден, но блок целиком не помещается — бэкап
+                break
+
             # Не нашли, уменьшаем размер блока
             if len(current_hex) > 2:
                 current_hex = current_hex[:-2]  # Убираем 1 байт (2 hex символа)

@@ -99,8 +99,9 @@ class CompressionCore:
         import time
         start_time = time.time()
         
-        print(f"🚀 Начало сжатия {len(data)} байт данных...")
-        print(f"📊 Параметры: бэкап={self.backup_enabled}, адаптивный поиск={self.adaptive_search}, многопоточный поиск={self.multithreaded_search}")
+        # Начинаем сжатие
+        print(f"Начало сжатия {len(data)} байт данных...")
+        print(f"Параметры: бэкап={self.backup_enabled}, адаптивный поиск={self.adaptive_search}, многопоточный поиск={self.multithreaded_search}")
         
         # Начинаем сессию логирования
         session_id = None
@@ -119,7 +120,7 @@ class CompressionCore:
         
         # 2. Адаптивное разбиение на блоки
         blocks = self._adaptive_block_splitting(xor_data, block_size_range)
-        print(f"📦 Разделено на {len(blocks)} блоков")
+        print(f"Разделено на {len(blocks)} блоков")
         
         # 3. Поиск блоков в π с многопоточной системой (100% CPU)
         found_blocks = []
@@ -176,12 +177,13 @@ class CompressionCore:
             compressed_size = sum(block.compressed_size for block in encoded_blocks)
             self.logger.finish_session(compressed_size, len(pi_digits), total_time)
         
+        # Сжатие завершено
         elapsed = time.time() - start_time
-        print(f"✅ Сжатие завершено за {elapsed:.2f} сек")
-        print(f"📈 Коэффициент сжатия: {stats.compression_ratio:.2f}x")
-        print(f"🔍 Найдено блоков: {stats.blocks_found}/{stats.blocks_total} ({stats.blocks_found/stats.blocks_total:.1%})")
+        print(f"Сжатие завершено за {elapsed:.2f} сек")
+        print(f"Коэффициент сжатия: {stats.compression_ratio:.2f}x")
+        print(f"Найдено блоков: {stats.blocks_found}/{stats.blocks_total} ({stats.blocks_found/stats.blocks_total:.1%})")
         if stats.backup_blocks_used > 0:
-            print(f"💾 Использовано бэкапов: {stats.backup_blocks_used}")
+            print(f"Использовано бэкапов: {stats.backup_blocks_used}")
         
         return encoded_blocks, stats
     
@@ -491,6 +493,17 @@ class CompressionCore:
             found, attempts, final_position, backup_used = self.adaptive_engine.adaptive_block_search(
                 block, pi_digits, block_id
             )
+
+            # ВАЖНО: adaptive search может найти только ПРЕФИКС блока (уменьшая
+            # размер блока до 1 байта). Позиция такого префикса НЕ описывает
+            # весь блок → при распаковке данные потерялись бы (6830 вместо 8000).
+            # Принимаем только полный матч блока, иначе — бэкап.
+            if found and attempts:
+                matched_size = attempts[-1].block_size
+                if matched_size < len(block):
+                    found = False
+                    final_position = None
+                    backup_used = True
             
             # Конвертируем попытки для логирования
             for attempt in attempts:
@@ -705,7 +718,8 @@ class CompressionCore:
         Returns:
             восстановленные данные
         """
-        print(f"🔄 Восстановление {original_size} байт...")
+        # Восстановление данных
+        print(f"Восстановление {original_size} байт...")
         
         # Собираем все XOR-декоррелированные данные в правильном порядке
         recovered_data = bytearray()
@@ -721,26 +735,22 @@ class CompressionCore:
             if block.found_positions():
                 # Извлекаем данные из π
                 if block.start_pos is not None and block.end_pos is not None:
-                    start_hex = block.start_pos * 2
-                    end_hex = block.end_pos * 2 + 2
-                    
-                    if end_hex <= len(pi_digits):
+                    # start_pos/end_pos — смещения в hex-символах π (так их
+                    # возвращают PiSearchEngine и multithreaded_pi_search).
+                    hex_data = pi_digits[block.start_pos:block.end_pos + 1]
+                    if len(hex_data) == (block.end_pos - block.start_pos + 1):
                         try:
-                            hex_data = pi_digits[start_hex:end_hex]
                             block_data = bytes.fromhex(hex_data)
                             blocks_from_pi += 1
                         except (ValueError, TypeError) as e:
-                            print(f"⚠️ Ошибка преобразования hex для блока {block.block_id}: {e}")
                             block_data = None
                     else:
-                        print(f"⚠️ Ошибка: позиция выходит за пределы для блока {block.block_id}")
                         block_data = None
                 
                 # Если извлечение из π не удалось, пробуем бэкап
                 if block_data is None and block.backup_data is not None:
                     block_data = block.backup_data
                     blocks_from_backup += 1
-                    print(f"💾 Использован бэкап для блока {block.block_id}")
             
             # Если блок не найден в π, используем резервную копию
             if block_data is None:
@@ -748,15 +758,15 @@ class CompressionCore:
                     block_data = block.backup_data
                     blocks_from_backup += 1
                     if block.backup_used:
-                        print(f"💾 Блок {block.block_id} восстановлен из бэкапа")
+                        # Блок восстановлен из бэкапа
+                        pass
                 else:
                     # Критическая ошибка - нет ни π ни бэкапа
-                    print(f"❌ КРИТИЧЕСКАЯ ОШИБКА: блок {block.block_id} не найден и нет бэкапа!")
                     blocks_failed += 1
                     # Используем оригинальные данные если есть
                     if block.original_data:
                         block_data = block.original_data
-                        print(f"🔧 Использованы оригинальные данные для блока {block.block_id}")
+                        # Использованы оригинальные данные для блока
             
             if block_data:
                 recovered_data.extend(block_data)
@@ -769,15 +779,6 @@ class CompressionCore:
         
         # Обрезаем до исходного размера
         result = final_data[:original_size]
-        
-        # Статистика восстановления
-        total_blocks = len(sorted_blocks)
-        print(f"📊 Статистика восстановления:")
-        print(f"   Всего блоков: {total_blocks}")
-        print(f"   Извлечено из π: {blocks_from_pi} ({blocks_from_pi/total_blocks:.1%})")
-        print(f"   Из бэкапов: {blocks_from_backup} ({blocks_from_backup/total_blocks:.1%})")
-        print(f"   Ошибок: {blocks_failed}")
-        print(f"   Успешность: {(total_blocks - blocks_failed) / total_blocks:.1%}")
         
         return result
     

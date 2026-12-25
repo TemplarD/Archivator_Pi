@@ -142,3 +142,20 @@ Thumbs.db
 
 # Logs
 *.log
+
+# --- сборки C++ и временные архивы ---
+src/cpp_core/build_old/
+*.piarc
+_v4_tmp*
+_v5_tmp*
+_v5s_tmp*
+_rt3*
+_cli_test*
+hybrid_test.piarc
+
+# --- генерируемые тестовые артефакты ---
+test_data/
+test_extraction/
+test_1M.blocks
+test_final.blocks
+test_real.blocks
