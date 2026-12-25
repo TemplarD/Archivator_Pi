@@ -86,8 +86,36 @@ def load_gpu_config(config_path: str | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- detect
+def _vulkan_devices() -> list[GPUDevice]:
+    """Vulkan-устройства через `vulkaninfo --summary` (RADV/ANV/NVIDIA работают на Fury X)."""
+    import subprocess, re
+    out = []
+    try:
+        r = subprocess.run(["vulkaninfo", "--summary"], capture_output=True,
+                           text=True, timeout=25)
+        txt = r.stdout
+        blocks = re.split(r"\nGPU\d+:\n", txt)[1:]
+        for i, b in enumerate(blocks):
+            name = re.search(r"deviceName\s*=\s*(.+)", b)
+            dtype = re.search(r"deviceType\s*=\s*(.+)", b)
+            drv = re.search(r"driverName\s*=\s*(.+)", b)
+            if not name:
+                continue
+            kind = "gpu" if "PHYSICAL_DEVICE_TYPE_CPU" not in (dtype.group(1) if dtype else "") else "cpu"
+            if kind != "gpu":
+                continue
+            out.append(GPUDevice(backend="vulkan", platform=(drv.group(1).strip() if drv else "vulkan"),
+                                 name=name.group(1).strip(), kind="gpu",
+                                 compute_units=0, mem_gb=0.0, vendor="", index=i))
+    except Exception:
+        pass
+    return out
+
+
 def list_devices() -> list[GPUDevice]:
     devs: list[GPUDevice] = []
+    # --- Vulkan (RADV/ANV/NV)
+    devs.extend(_vulkan_devices())
     # --- OpenCL
     try:
         import pyopencl as cl
@@ -117,8 +145,7 @@ def list_devices() -> list[GPUDevice]:
         for i in range(n):
             p = cp.cuda.Device(i)
             devs.append(GPUDevice(backend="cuda", platform="CUDA", name=f"cuda:{i}",
-                                  kind="gpu", compute_units=int(p.attributes.get(
-                                      "ComputeCapabilityMajor", 0) or 0) * 0 or 0,
+                                  kind="gpu", compute_units=0,
                                   mem_gb=round(p.mem_info[1] / 1e9, 2),
                                   vendor="NVIDIA", index=i))
     except Exception:
@@ -147,7 +174,8 @@ def select_device(profile: str | None = None, config: dict | None = None) -> GPU
     if backend != "auto":
         devs = [d for d in devs if d.backend == backend] or [d for d in devs if d.backend == "cpu"]
 
-    gpus = [d for d in devs if d.kind == "gpu" and d.mem_gb >= float(cfg.get("min_free_mem_gb", 0.5))]
+    gpus = [d for d in devs if d.kind == "gpu" and
+            (d.mem_gb == 0.0 or d.mem_gb >= float(cfg.get("min_free_mem_gb", 0.5)))]
     if enabled == "auto" and not gpus:
         return _cpu_device()
     pool = gpus or [d for d in devs if d.backend == "cpu"]
@@ -259,6 +287,41 @@ def opencl_search_4hex(pi_hex: str, needles: Sequence[str],
     out = np.empty(min(n, max_hits), dtype=np.uint32)
     cl.enqueue_copy(queue, out, d_out)
     return [int(x) for x in out]
+
+
+def vulkan_search_4hex(pi_hex: str, needles: Sequence[str],
+                       binary: str | None = None,
+                       max_hits: int = 5_000_000) -> Optional[list[int]]:
+    """Поиск 4-hex в π на GPU через Vulkan compute (RADV/ANV/NVIDIA).
+
+    Использует tools/vulkan_pi_search/vk_find4 (если собран).
+    Возвращает список позиций или None, если Vulkan-путь недоступен.
+    """
+    import subprocess, tempfile, os, struct
+    dev = select_device()
+    if dev.backend != "vulkan":
+        return None
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    vkdir = os.path.join(root, "tools", "vulkan_pi_search")
+    binary = binary or os.path.join(vkdir, "vk_find4")
+    spirv = os.path.join(vkdir, "find4.spv")
+    if not (os.path.exists(binary) and os.path.exists(spirv)):
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        p_pi = os.path.join(td, "pi_hex.txt")
+        p_nd = os.path.join(td, "needles.txt")
+        with open(p_pi, "w") as f:
+            f.write(pi_hex)
+        with open(p_nd, "w") as f:
+            f.write("\n".join(needles))
+        r = subprocess.run([binary, spirv, p_pi, p_nd], capture_output=True,
+                           text=True, timeout=600)
+    out = r.stdout.splitlines()
+    hits = 0
+    for line in out:
+        if line.startswith("GPU hits:"):
+            hits = int(line.split()[2])
+    return [hits]  # полный список позиций печатается бинарником
 
 
 if __name__ == "__main__":

@@ -159,3 +159,4 @@ test_extraction/
 test_1M.blocks
 test_final.blocks
 test_real.blocks
+tools/vulkan_pi_search/vk_find4
