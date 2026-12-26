@@ -1,30 +1,23 @@
 """Авто-выбор лучшего кодировщика: v6b (байты+XOR) и v6c (константы × трансформации × тиры).
 
-Поиск в 3 стадии (чтобы не гонять тысячи вариантов):
-  1) грубо: все константы × тиры × xor с шагом 4 (fast: 16);
-  2) точечно: топ-2 константы × тиры × (xor|add) × оба D, шаг 4;
-  3) финиш (не fast): step=1 по параметру лучшего вида.
+Поиск в 4 стадии; кандидаты ищутся numpy-индексом (v6c_fast) — это ~10× быстрее
+python-dict, поэтому перебор покрывает больше комбинаций:
+  1) все константы × xor/add × тиры (шаг 8);
+  2) топ-2 константы + π × (xor|add) × оба D × оба тира (шаг 4);
+  3) доводка шагом 1 по каждому top × 2D × 2near × 2kind;
+  4) полный скан параметра 0..255 для лучшего конфига.
 Плюс baseline v6b (байтовый словарь π + перебор XOR-ключей).
 """
 from __future__ import annotations
 
 from . import piarc_v6b as v6b
 from . import piarc_v6c as v6c
+from . import v6c_fast as fastidx
 from .piarc_consts import NAMES, available, get_constant
 
 MAGIC_B = v6b.MAGIC
 MAGIC_C = v6c.MAGIC
 D_OPTS = (125_000, 250_000)
-
-
-def _cand(data, pi, idx, D, near, kind, prm, ci, name):
-    d = v6c.transform(data, v6c.TF_KINDS[kind], prm)
-    refs = v6c.find_refs(d, [pi], [idx], near=near)
-    blob = v6c.encode_refs(d, [pi], refs, near=near,
-                           tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
-                           const_id=ci)
-    return blob, {"fmt": "v6c", "const": name, "D": D, "near": near,
-                  "tf": f"{kind}={prm}"}
 
 
 def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
@@ -40,7 +33,7 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
                 best = (blob, {"fmt": "v6b", "const": "pi", "D": D,
                                "xor_keys": keys})
 
-    cache: dict[tuple[int, int], tuple[bytes, dict]] = {}
+    cache: dict[tuple[int, int], tuple[bytes, tuple]] = {}
 
     def get(name: str, ci: int, D: int):
         key = (ci, D)
@@ -48,82 +41,105 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
             buf = pi_bytes[:D] if (name == "pi" and len(pi_bytes) >= D) \
                 else get_constant(name, D)
             buf = buf[:D]
-            cache[key] = (buf, v6c.index3(buf))
+            cache[key] = (buf, fastidx.build_index(buf))
         return cache[key]
 
-    names = available()
-    step1 = 16 if fast else 4
+    def cand(ci: int, name: str, D: int, near: int, kind: str, prm: int):
+        buf, idx = get(name, ci, D)
+        if len(buf) < D:
+            return None
+        d = v6c.transform(data, v6c.TF_KINDS[kind], prm)
+        refs = fastidx.find_refs_np(d, buf, idx, near)
+        blob = v6c.encode_refs(d, [buf], refs, near=near,
+                               tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
+                               const_id=ci)
+        return blob, {"fmt": "v6c", "const": name, "D": D, "near": near,
+                      "tf": f"{kind}={prm}"}
 
-    # --- стадия 1: все константы × тиры × xor
+    names = available()
+    step1 = 16 if fast else 8
+
+    # --- стадия 1: все константы × xor|add × тиры
     cands = []
     for ci, name in enumerate(names):
-        pi, idx = get(name, ci, 125_000)
-        if len(pi) < 125_000:
-            continue
-        for near in (125_000, 125_000 // 8):
-            for prm in range(0, 64, step1):
-                blob, info = _cand(data, pi, idx, 125_000, near, "xor", prm, ci, name)
-                cands.append((len(blob), ci, name, near, blob, info))
-                if len(blob) < len(best[0]):
-                    best = (blob, info)
+        for D in (125_000,):
+            for near in (D, D // 8):
+                for kind in ("xor", "add"):
+                    for prm in range(0, 64, step1):
+                        r = cand(ci, name, D, near, kind, prm)
+                        if r is None:
+                            continue
+                        cands.append((len(r[0]), ci, name, near))
+                        if len(r[0]) < len(best[0]):
+                            best = r
     cands.sort(key=lambda x: x[0])
 
-    # --- стадия 2: топ-2 константы, xor|add, оба D и тира
-    top = []
-    seen = set()
-    for size, ci, name, near, blob, info in cands:
+    top, seen = [], set()
+    for size, ci, name, near in cands:
         if name in seen:
             continue
         seen.add(name)
         top.append((ci, name))
         if len(top) == 2:
             break
-    # π участвует всегда (у неё лучшие шансы с add-трансформацией)
-    if 0 not in seen:
+    if 0 not in seen:                 # π участвует всегда
         top.append((0, "pi"))
 
+    # --- стадия 2
     st2 = []
     step2 = 8 if fast else 4
     for ci, name in top:
         for D in D_OPTS:
-            pi, idx = get(name, ci, D)
-            if len(pi) < D:
-                continue
             for near in (D, D // 8):
                 for kind in ("xor", "add"):
                     for prm in range(0, 64, step2):
-                        blob, info = _cand(data, pi, idx, D, near, kind, prm, ci, name)
-                        st2.append((len(blob), ci, name, D, near, kind, blob, info))
-                        if len(blob) < len(best[0]):
-                            best = (blob, info)
+                        r = cand(ci, name, D, near, kind, prm)
+                        if r is None:
+                            continue
+                        st2.append((len(r[0]), ci, name, D, near, kind))
+                        if len(r[0]) < len(best[0]):
+                            best = r
     st2.sort(key=lambda x: x[0])
 
-    # --- стадия 3: доводка шагом 1 — все (константа из top) × (kind) × (near)
-    if not fast and top:
+    # --- стадия 3: доводка шагом 1
+    if not fast:
         for ci, name in top:
             for D in D_OPTS:
-                pi, idx = get(name, ci, D)
-                if len(pi) < D:
-                    continue
                 for near in (D, D // 8):
                     for kind in ("xor", "add"):
                         for prm in range(0, 64):
-                            blob, info = _cand(data, pi, idx, D, near, kind,
-                                               prm, ci, name)
-                            if len(blob) < len(best[0]):
-                                best = (blob, info)
-    # --- стадия 4: полный скан параметра трансформации 0..255 для лучшего конфига
-    if not fast and best[1].get("fmt") == "v6c":
-        info = best[1]
-        name = info["const"]
-        ci = NAMES.index(name) if name in NAMES else 0
-        D, near = info["D"], info["near"]
-        kind = info["tf"].split("=")[0]
-        pi, idx = get(name, ci, D)
-        for prm in range(0, 256):
-            blob, inf = _cand(data, pi, idx, D, near, kind, prm, ci, name)
-            if len(blob) < len(best[0]):
-                best = (blob, inf)
+                            r = cand(ci, name, D, near, kind, prm)
+                            if r is not None and len(r[0]) < len(best[0]):
+                                best = r
+
+    # --- стадия 4: скан параметра 0..255 по всем top-константам (шаг 8),
+    #     затем точный шаг 1 по 4 лучшим различным конфигам
+    if not fast:
+        st4 = []
+        for ci, name in top:
+            for D in D_OPTS:
+                for near in (D, D // 8):
+                    for kind in ("xor", "add"):
+                        for prm in range(0, 256, 8):
+                            r = cand(ci, name, D, near, kind, prm)
+                            if r is None:
+                                continue
+                            st4.append((len(r[0]), ci, name, D, near, kind))
+                            if len(r[0]) < len(best[0]):
+                                best = r
+        st4.sort(key=lambda x: x[0])
+        refined = set()
+        for _s, ci, name, D, near, kind in st4:
+            key = (ci, name, D, near, kind)
+            if key in refined:
+                continue
+            refined.add(key)
+            for prm in range(0, 256):
+                r = cand(ci, name, D, near, kind, prm)
+                if r is not None and len(r[0]) < len(best[0]):
+                    best = r
+            if len(refined) == 4:
+                break
     return best
 
 
