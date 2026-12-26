@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import queue
 import sys
 import threading
 import time
@@ -18,8 +19,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from utils.piarc_v6 import encode, decode, MAGIC  # noqa: E402
+from utils.piarc_v6b import MAGIC as MAGIC_B  # noqa: E402
+from utils.piarc_v6c import MAGIC as MAGIC_C, peek_header  # noqa: E402
+from utils.piarc_auto import compress_best, decompress_best  # noqa: E402
 
 PI_DIR = ROOT / "data" / "pi_storage"
+_DONE = object()
 
 
 def get_pi(n: int) -> str:
@@ -34,6 +39,18 @@ def get_pi(n: int) -> str:
         f"или запусти: python3 src/piarc_cli.py compress <file> --pi-len {n}")
 
 
+def _varint(blob: bytes, pos: int):
+    v = 0
+    shift = 0
+    while True:
+        b = blob[pos]
+        pos += 1
+        v |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return v, pos
+        shift += 7
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -42,6 +59,7 @@ class App(tk.Tk):
         self.path = tk.StringVar(value="")
         self.pi_len = tk.IntVar(value=1_000_000)
         self.min_bytes = tk.IntVar(value=3)
+        self.q: queue.Queue = queue.Queue()
         self._build()
 
     # ------------------------------------------------------------- UI
@@ -79,11 +97,25 @@ class App(tk.Tk):
         self.log.pack(fill="both", expand=True, padx=10, pady=8)
         self.msg("Готово. Выбери файл и нажми «Сжать». π-словарь: "
                  f"{PI_DIR}/pi_hex_<N>.txt")
+        self._drain()
 
     # ------------------------------------------------------------- helpers
     def msg(self, text: str):
-        self.log.insert("end", text.rstrip() + "\n")
-        self.log.see("end")
+        """Потокобезопасно: кладём в очередь, главный поток сам вставит в лог."""
+        self.q.put(text)
+
+    def _drain(self):
+        try:
+            while True:
+                item = self.q.get_nowait()
+                if item is _DONE:
+                    self.prog.stop()
+                    continue
+                self.log.insert("end", item.rstrip() + "\n")
+                self.log.see("end")
+        except queue.Empty:
+            pass
+        self.after(100, self._drain)
 
     def browse(self):
         p = filedialog.askopenfilename()
@@ -104,8 +136,8 @@ class App(tk.Tk):
             except Exception as exc:                       # noqa: BLE001
                 self.msg(f"ОШИБКА: {exc}")
             finally:
-                self.prog.stop()
                 self.msg(f"— за {time.time()-t0:.1f} с —")
+                self.q.put(_DONE)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -116,16 +148,22 @@ class App(tk.Tk):
             messagebox.showwarning("PIARC", "Выбери файл")
             return
 
+        pi_len = int(self.pi_len.get())
+
         def job():
             data = Path(path).read_bytes()
-            pi = get_pi(self.pi_len.get())
-            blob = encode(data, pi, min_bytes=self.min_bytes.get())
+            pi_hex = get_pi(max(pi_len, 500_000))
+            if len(pi_hex) % 2:
+                pi_hex = pi_hex[:-1]
+            pi_bytes = bytes.fromhex(pi_hex)
+            blob, info = compress_best(data, pi_bytes, fast=len(data) > 50_000)
             out = Path(path + ".piarc")
             out.write_bytes(blob)
-            back = decode(blob, pi)
+            back = decompress_best(blob, pi_bytes)
             self.msg(f"{path} → {out}")
             self.msg(f"  orig={len(data):,}  архив={len(blob):,}  "
                      f"π-gain={len(blob)-len(data):+,}  ratio={len(blob)/max(len(data),1):.4f}")
+            self.msg(f"  конфиг: {info}")
             self.msg(f"  roundtrip: {'OK' if back == data else 'FAIL'}")
 
         self._run(job)
@@ -138,20 +176,16 @@ class App(tk.Tk):
 
         def job():
             blob = Path(path).read_bytes()
-            if not blob.startswith(MAGIC):
-                raise ValueError("это не PIARC v6 архив")
-            pos = len(MAGIC)
-            v = 0
-            shift = 0
-            while True:
-                b = blob[pos]
-                pos += 1
-                v |= (b & 0x7F) << shift
-                if not (b & 0x80):
-                    break
-                shift += 7
-            pi = get_pi(v)
-            data = decode(blob, pi)
+            pi_bytes = None
+            if blob.startswith(MAGIC_C):
+                h = peek_header(blob)
+                if h["const_id"] == 0:
+                    pi_bytes = bytes.fromhex(get_pi(2 * h["D"])[:2 * h["D"]])
+            elif blob.startswith(MAGIC_B):
+                pi_bytes = bytes.fromhex(get_pi(2 * _varint(blob, len(MAGIC_B))[0])[:2 * _varint(blob, len(MAGIC_B))[0]])
+            elif not blob.startswith(MAGIC):
+                raise ValueError("это не PIARC v6/v6b/v6c архив")
+            data = decompress_best(blob, pi_bytes)
             out = Path(path[:-6] if path.endswith(".piarc") else path + ".out")
             out.write_bytes(data)
             self.msg(f"{path} → {out}  ({len(data):,} байт)")
@@ -166,24 +200,33 @@ class App(tk.Tk):
 
         def job():
             blob = Path(path).read_bytes()
-            if not blob.startswith(MAGIC):
-                raise ValueError("это не PIARC v6 архив")
-            p = len(MAGIC)
-            vals = []
-            for _ in range(5):
-                v = 0
-                shift = 0
-                while True:
-                    b = blob[p]
-                    p += 1
-                    v |= (b & 0x7F) << shift
-                    if not (b & 0x80):
-                        break
-                    shift += 7
-                vals.append(v)
-            D, n_refs, orig, meta_len, pbits = vals
-            self.msg(f"PIARC v6: D={D:,} hex-цифр π, ссылок={n_refs:,}, orig={orig:,}, "
-                     f"meta={meta_len:,} Б, pbits={pbits}, файл={len(blob):,} Б")
+            if blob.startswith(MAGIC_C):
+                from utils.piarc_consts import NAMES
+                h = peek_header(blob)
+                cname = NAMES[h["const_id"]] if h["const_id"] < len(NAMES) else "?"
+                self.msg(f"PIARC v6c: const={cname} D={h['D']:,} Б near={h['near']:,} "
+                         f"ссылок={h['n_refs']:,} orig={h['orig_len']:,} "
+                         f"meta={h['meta_len']:,} Б tf={h['tf_kind']}/{h['tf_param']} "
+                         f"файл={len(blob):,} Б")
+                orig = h["orig_len"]
+            elif blob.startswith(MAGIC_B) or blob.startswith(MAGIC):
+                magic = MAGIC_B if blob.startswith(MAGIC_B) else MAGIC
+                p = len(magic)
+                vals = []
+                for _ in range(5):
+                    v, p = _varint(blob, p)
+                    vals.append(v)
+                D, n_refs, orig, meta_len, pbits = vals
+                if magic is MAGIC_B:
+                    self.msg(f"PIARC v6b: D={D:,} Б, ссылок={n_refs:,}, orig={orig:,}, "
+                             f"meta={meta_len:,} Б, pbits={pbits}, xor_key={blob[p]}, "
+                             f"файл={len(blob):,} Б")
+                else:
+                    self.msg(f"PIARC v6: D={D:,} hex-цифр π, ссылок={n_refs:,}, "
+                             f"orig={orig:,}, meta={meta_len:,} Б, pbits={pbits}, "
+                             f"файл={len(blob):,} Б")
+            else:
+                raise ValueError("это не PIARC v6/v6b/v6c архив")
             self.msg(f"  π-gain={len(blob)-orig:+d} Б "
                      f"({100*(len(blob)-orig)/max(orig,1):+.2f} %)")
 

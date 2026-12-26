@@ -12,7 +12,10 @@ from __future__ import annotations
 
 from . import piarc_v6b as v6b
 from . import piarc_v6c as v6c
-from . import v6c_fast as fastidx
+try:
+    from . import v6c_fast as fastidx
+except Exception:                      # numpy недоступен — fallback на dict-поиск
+    fastidx = None
 from .piarc_consts import NAMES, available, get_constant
 
 MAGIC_B = v6b.MAGIC
@@ -41,7 +44,8 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
             buf = pi_bytes[:D] if (name == "pi" and len(pi_bytes) >= D) \
                 else get_constant(name, D)
             buf = buf[:D]
-            cache[key] = (buf, fastidx.build_index(buf))
+            idx = fastidx.build_index(buf) if fastidx else v6c.index3(buf)
+            cache[key] = (buf, idx)
         return cache[key]
 
     def cand(ci: int, name: str, D: int, near: int, kind: str, prm: int):
@@ -49,7 +53,10 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
         if len(buf) < D:
             return None
         d = v6c.transform(data, v6c.TF_KINDS[kind], prm)
-        refs = fastidx.find_refs_np(d, buf, idx, near)
+        if fastidx:
+            refs = fastidx.find_refs_np(d, buf, idx, near)
+        else:
+            refs = v6c.find_refs(d, [buf], [idx], near=near)
         blob = v6c.encode_refs(d, [buf], refs, near=near,
                                tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
                                const_id=ci)

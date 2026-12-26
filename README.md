@@ -66,33 +66,66 @@ python3 src/piarc_gui.py
 
 Выбор файла, `π hex-цифр`, `мин. длина ссылки`, кнопки
 **Сжать → .piarc / Распаковать / Инфо / GPU / Очистить**, прогресс-бар и лог.
+Сжатие идёт через авто-выбор (`compress_best`: v6c/v6b + константы + трансформации),
+в логе печатается выбранный конфиг и результат roundtrip. Проверено под xvfb
+(`docs/research/_gui_smoke.py`): text_repeated 8 600 → 8 039, roundtrip OK.
 Скриншот: `docs/piarc_gui.png`.
 
 ### π-словарь
 
 `data/pi_storage/pi_hex_<N>.txt` — hex-цифры π. Если файла нет, CLI сгенерирует
-его через `gmpy2` (MPFR). Текущий кэш: `pi_hex_1000000.txt`.
+его через `gmpy2` (MPFR). Текущие кэши: `data/pi_storage/pi_hex_1000000.txt`,
+`data/pi_storage/pi_hex_2000000.txt`, `data/pi_storage/pi_hex_100000000.txt`
+(100M цифр с Kaggle, ~100 МБ; все они в `.gitignore`).
+Константы (2π, e, ln2, √2, φ, π/2, π²) кэшируются рядом: `data/pi_storage/const_*.bin`.
 
 ---
 
-## 🧩 Формат PIARC v6
+## 🧩 Форматы PIARC
+
+Ссылка = **(позиция, длина)**: начало + число байт; конец = `pos + len` и не хранится.
+Общее у всех версий: разрывы и длины жмутся адаптивным бинарным range-coder'ом
+(`src/utils/range_coder.py`), литералы пишутся как есть.
+
+### v6c — основной (`src/utils/piarc_v6c.py`, magic `PIAR6C\0`)
 
 ```
-b'PIAR6\x00'              magic (6)
-varint D                  число hex-цифр π
-varint n_refs             число ссылок
-varint orig_len           длина оригинала
-varint meta_len           длина range-coded метаданных
-varint pbits              бит на позицию = ceil(log2 D)
-meta                      range-coded: (gap, len) × n_refs, затем tail_gap
-positions                 n_refs × pbits бит (плотно)
-raw                       литералы: orig_len − Σlen байт
+magic 'PIAR6C\0'
+varint K            число словарей (сейчас всегда 1)
+varint D            размер словаря в байтах
+varint near         граница «ближнего» тира позиций
+varint n_refs, orig_len, meta_len
+byte tf_kind        преобразование данных: 0 none, 1 xor, 2 add, 3 rot
+byte tf_param       параметр преобразования (0..255)
+byte const_id       какая константа-словарь: 0=π, 1=2π, 2=π/2, 3=π², 4=√2, 5=e, 6=φ, 7=ln2
+meta                range-coded (gap, len) × n_refs + tail_gap
+positions           на ссылку: 1 бит «тир» + (near_bits | full_bits) бит
+raw                 литералы: orig_len − Σlen байт
 ```
 
-Ссылка = **(pi_pos, nbytes)**: начало + длина; конец = `pi_pos + 2·nbytes`
-(hex-символы) и не хранится. Код: `src/utils/piarc_v6.py`, `src/utils/range_coder.py`.
-Предыдущие версии: `piarc_format.py` (v3, не декодировался), `piarc_v4.py`,
-`piarc_v5.py` (roundtrip работает).
+Отбор ссылок — по цене: принимаем, если `8·b > cost_bits + 4`
+(`cost = 1 + bits позиции`, для дальнего тира — больше бит, поэтому туда попадают
+только длинные матчи).
+
+### v6b — байтовый словарь + XOR (`src/utils/piarc_v6b.py`, magic `PIAR6B\0`)
+
+То же, но без тиров и констант: `D`, `n_refs`, `orig_len`, `meta_len`, `pbits`,
+`xor_key` (перебор 1/16/64 ключей), затем meta/positions/raw.
+
+### v6 — hex-словарь (`src/utils/piarc_v6.py`, magic `PIAR6\0`)
+
+```
+varint D (hex-цифры), n_refs, orig_len, meta_len, pbits
+meta (range-coded) | positions (n_refs × pbits бит) | raw
+```
+
+### Ранние версии
+
+`src/utils/piarc_v4.py`, `src/utils/piarc_v5.py` — рабочий roundtrip, без энтропийного
+обрамления; `src/utils/piarc_format.py` (v3) — не декодировался (`data_offset` не писался).
+
+Авто-выбор лучшего формата и конфигурации: `src/utils/piarc_auto.py`
+(`compress_best` / `decompress_best`), numpy-индекс для поиска — `src/utils/v6c_fast.py`.
 
 ---
 
@@ -141,14 +174,20 @@ C++ ядро (`src/cpp_core`, pybind11): Chudnovsky + BBP, `optimal_threads=39`;
 
 ## 🔬 Исследования
 
+Полный индекс документации: **[docs/README.md](docs/README.md)**.
+
 | что | где |
 |---|---|
 | аудит π-сжатия (что реально, что нет) | `docs/research/AUDIT_REPORT_2026-12-25.md` |
 | математика: BBP, Plouffe 2022, Zudilin 2024 (base 5), обратная задача | `docs/research/MATH_DIRECTIONS.md` |
 | PIARC v6: формат, замеры, свип параметров | `docs/research/PIARC_V6.md` |
+| PIARC v6b: байтовый словарь, XOR, авто-D | `docs/research/PIARC_V6B.md` |
+| PIARC v6c: константы, трансформации, тиры, авто-поиск | `docs/research/PIARC_V6C.md` |
+| потоки: HT +25–30 % | `docs/research/THREADS.md` |
 | Kaggle 10M hex-π: нормальность + поиск | `docs/kaggle/pi_big/REPORT.md` |
 | Kaggle 100M hex-π | `docs/kaggle/pi_100m/REPORT.md` |
 | циклы v6 / zstd / XOR-ключ | `docs/research/_exp_iterate_v6.py` |
+| сверка README с замерами | `python3 docs/research/_verify_readme.py` |
 
 Наблюдения (замерено):
 
@@ -157,8 +196,12 @@ C++ ядро (`src/cpp_core`, pybind11): Chudnovsky + BBP, `optimal_threads=39`;
 - **Циклы v6** (`v6(v6(...))`): text_utf8 12000 → 11781 → 11689 → 11668 → 11697 —
   три прохода дают ещё ~1 %, дальше архив растёт. У random.bin растёт сразу.
 - **zstd после v6** на тестовых файлах только вредит (сам zstd жмёт их до 57 Б).
-- **Выбор XOR-ключа** (перебор 16/64/256, 1 байт в заголовке): text_utf8 11 038 Б
-  против 12 024 Б без XOR — «подгонка кодирования под π» работает, насыщение на 64.
+- **Трансформации + константы** (1 байт вида, 1 байт параметра, 1 байт `const_id`):
+  text_utf8 12 024 → **10 815** (ln2, xor=60), text_repeated 8 628 → **8 039** (π, add=162),
+  long_repeat 20 029 → **12 024** (2π, add=45) — «подгонка кодирования под π» работает;
+  лучший параметр часто не кратен 8, нужен полный скан 0..255.
+- **Несколько констант сразу** (K=2,3) и склеенный словарь — не дают (индекс словаря
+  `log2 K` бит съедает выгоду); выгоднее одна константа на архив.
 - **База 99 не помогает**: π → 603 376 цифр base-99, архив 13 809 цифр = 11 444 Б
   против 11 515 Б в байтовом режиме (в пределах шума), а конвертация 475 с.
   Цена ссылки `log2(D)/8` падает, но и вероятность совпадения падает так же.
@@ -179,8 +222,10 @@ src/
   utils/piarc_v6b.py      формат PIARC v6b (байтовый словарь + XOR-ключ)
   utils/piarc_v6b_auto.py авто-подбор D и XOR-ключа
   utils/piarc_v6c.py      v6c: трансформации, K словарей, тиры near/far
-  utils/piarc_auto.py     авто-выбор лучшего кодировщика (v6b ∪ v6c)
-  utils/piarc_v6_fast.py  numpy-поиск ссылок для D до 1e8
+  utils/v6c_fast.py       numpy-индекс: searchsorted-срезы кандидатов
+  utils/piarc_consts.py   константы-словари: π, 2π, π/2, π², √2, e, φ, ln2
+  utils/piarc_auto.py     авто-выбор лучшего кодировщика (v6b ∪ v6c, 4 стадии)
+  utils/piarc_v6_fast.py  numpy-поиск ссылок (hex-словарь) для D до 1e8
   utils/range_coder.py    адаптивный бинарный range-coder
   compression/            поиск в π (C++/Python), адаптивные стратегии
   cpp_core/               C++ ядро (Chudnovsky, BBP), pybind11
@@ -189,6 +234,7 @@ tools/
   vulkan_pi_search/       GLSL compute + Vulkan-хост (find4)
   hip_pi_search/          HIP-ядро для gfx803 + dlopen-хост
   kaggle/                 кернелы для больших π (10M, 100M)
+docs/README.md            индекс всей документации
 docs/                     отчёты, исследования, GPU-доки, скриншоты
 data/pi_storage/          кэши π (в .gitignore)
 test_compare/             тестовые файлы
