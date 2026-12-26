@@ -178,7 +178,8 @@ def find_refs(data: bytes, dicts, idxs, near: int, max_match: int = MAX_MATCH):
 
 
 def encode_refs(data: bytes, dicts, refs, near: int,
-                tf_kind: int = 0, tf_param: int = 0) -> bytes:
+                tf_kind: int = 0, tf_param: int = 0,
+                const_id: int = 0) -> bytes:
     D = len(dicts[0])
     n_dicts = len(dicts)
     full_bits = max(1, math.ceil(math.log2(D)))
@@ -216,6 +217,7 @@ def encode_refs(data: bytes, dicts, refs, near: int,
         _wv(out, v)
     out.append(tf_kind)
     out.append(tf_param)
+    out.append(const_id & 0xFF)
     out += meta + posblob + raw
     return bytes(out)
 
@@ -231,6 +233,22 @@ def encode(data: bytes, dicts, near: int | None = None,
     return encode_refs(d, dicts, refs, near, tf_kind, tf_param)
 
 
+def peek_header(blob: bytes) -> dict:
+    """Разбор заголовка v6c без декодирования данных."""
+    if not blob.startswith(MAGIC):
+        raise ValueError("not PIARC v6c")
+    p = len(MAGIC)
+    vals = []
+    for _ in range(6):
+        v, p = _rv(blob, p)
+        vals.append(v)
+    K, D, near, n_refs, orig_len, meta_len = vals
+    return {"K": K, "D": D, "near": near, "n_refs": n_refs,
+            "orig_len": orig_len, "meta_len": meta_len,
+            "tf_kind": blob[p], "tf_param": blob[p + 1],
+            "const_id": blob[p + 2]}
+
+
 def decode(blob: bytes, dicts) -> bytes:
     if not blob.startswith(MAGIC):
         raise ValueError("not PIARC v6c")
@@ -243,7 +261,8 @@ def decode(blob: bytes, dicts) -> bytes:
     meta_len, p = _rv(blob, p)
     tf_kind = blob[p]
     tf_param = blob[p + 1]
-    p += 2
+    const_id = blob[p + 2]
+    p += 3
     if K != len(dicts) or D != len(dicts[0]):
         raise ValueError("dict mismatch")
 

@@ -15,16 +15,16 @@
 
 ## 📊 Что реально работает (замерено)
 
-PIARC **v6c** (авто-выбор между v6b — байтовый словарь π + XOR-ключи — и v6c —
-трансформации xor/add + ступенчатые позиции near/far), `docs/research/PIARC_V6C.md`:
+PIARC **v6c** (авто-поиск: константы π, 2π, π/2, π², √2, e, φ, ln2 × трансформации
+xor/add × тиры near/far × D), `docs/research/PIARC_V6C.md`:
 
 | файл | orig | **лучший** | выигрыш | конфиг | roundtrip |
 |---|---:|---:|---:|---|:---:|
-| `test_compare/text_utf8.txt` | 12 000 | **11 038** | **+8.02 %** | v6b D=125k xor=54 | ✅ MATCH |
-| `test_compare/long_repeat.bin` | 20 000 | **15 128** | **+24.36 %** | v6c D=250k near=D/8 xor=3 | ✅ MATCH |
-| `test_compare/text_repeated.txt` | 8 600 | **8 240** | **+4.19 %** | v6c D=125k near=D/8 add=3 | ✅ MATCH |
-| `test_compare/low_entropy.bin` | 102 400 | 102 038 | +0.35 % | v6b D=250k xor=32 | ✅ MATCH |
-| `test_compare/random.bin` | 8 000 | 8 056 | −0.70 % | v6b D=125k xor=19 | ✅ MATCH |
+| `test_compare/long_repeat.bin` | 20 000 | **12 024** | **+39.88 %** | v6c 2π D=250k add=45 | ✅ MATCH |
+| `test_compare/text_utf8.txt` | 12 000 | **10 815** | **+9.88 %** | v6c ln2 D=250k xor=60 | ✅ MATCH |
+| `test_compare/text_repeated.txt` | 8 600 | **8 241** | **+4.17 %** | v6c π D=125k add=3 | ✅ MATCH |
+| `test_compare/low_entropy.bin` | 102 400 | 102 037 | +0.35 % | v6c √2 D=250k add=8 | ✅ MATCH |
+| `test_compare/random.bin` | 8 000 | 8 056 | −0.70 % | v6b π D=125k xor=64 | ✅ MATCH |
 
 Ранее (v6, hex-словарь) было +1.82 % / −0.19 % / −0.19 % / −0.84 % / −1.63 % —
 байтовый словарь дал −1 бит на ссылку, XOR-режим и авто-D добавили остальное

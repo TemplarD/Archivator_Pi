@@ -84,10 +84,12 @@ def cmd_decompress(a):
         pi = bytes.fromhex(ensure_pi_hex(2 * D)[:2 * D])
         data = decode_b(blob, pi)
     elif blob.startswith(MAGIC_C):
-        pos = len(MAGIC_C)
-        K, pos = _varint(blob, pos)
-        D, pos = _varint(blob, pos)
-        pi = bytes.fromhex(ensure_pi_hex(2 * D)[:2 * D])
+        from utils.piarc_v6c import peek_header
+        from utils.piarc_consts import NAMES
+        h = peek_header(blob)
+        pi = None
+        if h["const_id"] == 0:
+            pi = bytes.fromhex(ensure_pi_hex(2 * h["D"])[:2 * h["D"]])
         data = decompress_best(blob, pi)
     elif blob.startswith(MAGIC):
         pos = len(MAGIC)
