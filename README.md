@@ -15,16 +15,16 @@
 
 ## 📊 Что реально работает (замерено)
 
-PIARC **v6b** (байтовый словарь π + авто-выбор D + перебор XOR-ключа),
-`docs/research/_test_v6b_auto.py`:
+PIARC **v6c** (авто-выбор между v6b — байтовый словарь π + XOR-ключи — и v6c —
+трансформации xor/add + ступенчатые позиции near/far), `docs/research/PIARC_V6C.md`:
 
-| файл | orig | **v6b** | выигрыш | D (байт π) | ключей | roundtrip |
-|---|---:|---:|---:|---:|---:|:---:|
-| `test_compare/text_utf8.txt` | 12 000 | **11 038** | **+8.02 %** | 125 000 | 64 | ✅ MATCH |
-| `test_compare/long_repeat.bin` | 20 000 | **15 749** | **+21.25 %** | 125 000 | 16 | ✅ MATCH |
-| `test_compare/text_repeated.txt` |8 600 | **8 371** | +2.66 % | 500 000 | 64 | ✅ MATCH |
-| `test_compare/low_entropy.bin` | 102 400 | 102 011 | +0.38 % | 250 000 | 64 | ✅ MATCH |
-| `test_compare/random.bin` | 8 000 | 8 056 | −0.70 % | 125 000 | 64 | ✅ MATCH |
+| файл | orig | **лучший** | выигрыш | конфиг | roundtrip |
+|---|---:|---:|---:|---|:---:|
+| `test_compare/text_utf8.txt` | 12 000 | **11 038** | **+8.02 %** | v6b D=125k xor=54 | ✅ MATCH |
+| `test_compare/long_repeat.bin` | 20 000 | **15 128** | **+24.36 %** | v6c D=250k near=D/8 xor=3 | ✅ MATCH |
+| `test_compare/text_repeated.txt` | 8 600 | **8 240** | **+4.19 %** | v6c D=125k near=D/8 add=3 | ✅ MATCH |
+| `test_compare/low_entropy.bin` | 102 400 | 102 038 | +0.35 % | v6b D=250k xor=32 | ✅ MATCH |
+| `test_compare/random.bin` | 8 000 | 8 056 | −0.70 % | v6b D=125k xor=19 | ✅ MATCH |
 
 Ранее (v6, hex-словарь) было +1.82 % / −0.19 % / −0.19 % / −0.84 % / −1.63 % —
 байтовый словарь дал −1 бит на ссылку, XOR-режим и авто-D добавили остальное
@@ -178,6 +178,8 @@ src/
   utils/piarc_v6.py       формат PIARC v6 (hex-словарь) + v4, v5, v3
   utils/piarc_v6b.py      формат PIARC v6b (байтовый словарь + XOR-ключ)
   utils/piarc_v6b_auto.py авто-подбор D и XOR-ключа
+  utils/piarc_v6c.py      v6c: трансформации, K словарей, тиры near/far
+  utils/piarc_auto.py     авто-выбор лучшего кодировщика (v6b ∪ v6c)
   utils/piarc_v6_fast.py  numpy-поиск ссылок для D до 1e8
   utils/range_coder.py    адаптивный бинарный range-coder
   compression/            поиск в π (C++/Python), адаптивные стратегии

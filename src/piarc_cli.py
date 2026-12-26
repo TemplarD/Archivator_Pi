@@ -21,7 +21,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from utils.piarc_v6 import encode, decode, MAGIC  # noqa: E402
 from utils.piarc_v6b import (encode as encode_b, decode as decode_b,  # noqa: E402
                              MAGIC as MAGIC_B)
+from utils.piarc_v6c import MAGIC as MAGIC_C  # noqa: E402
 from utils.piarc_v6b_auto import auto_encode  # noqa: E402
+from utils.piarc_auto import compress_best, decompress_best  # noqa: E402
 
 PI_DIR = ROOT / "data" / "pi_storage"
 
@@ -61,17 +63,15 @@ def cmd_compress(a):
         info = {"mode": "v6-hex", "D_bytes": len(pi) // 2, "xor_keys": 0}
     else:
         pi_bytes = bytes.fromhex(pi_hex)
-        blob, info = auto_encode(data, pi_bytes,
-                                 key_options=tuple(sorted({1, a.xor_keys})),
-                                 min_bytes=a.min_bytes)
-        info["mode"] = "v6b-bytes"
+        blob, info = compress_best(data, pi_bytes, fast=len(data) > 50_000)
+        info["mode"] = info["fmt"]
     out.write_bytes(blob)
     ratio = len(blob) / len(data) if data else 0
     print(f"{a.file} → {out}")
     print(f"  orig={len(data)}  архив={len(blob)}  π-gain={len(blob)-len(data):+d}  "
           f"ratio={ratio:.4f}")
-    print(f"  режим={info['mode']}  D={info['D_bytes']:,} байт π  "
-          f"xor-ключей={info['xor_keys']}")
+    print(f"  режим={info['mode']}  " +
+          "  ".join(f"{k}={v}" for k, v in info.items() if k not in ("fmt", "mode")))
 
 
 def cmd_decompress(a):
@@ -83,6 +83,12 @@ def cmd_decompress(a):
         D, pos = _varint(blob, pos)
         pi = bytes.fromhex(ensure_pi_hex(2 * D)[:2 * D])
         data = decode_b(blob, pi)
+    elif blob.startswith(MAGIC_C):
+        pos = len(MAGIC_C)
+        K, pos = _varint(blob, pos)
+        D, pos = _varint(blob, pos)
+        pi = bytes.fromhex(ensure_pi_hex(2 * D)[:2 * D])
+        data = decompress_best(blob, pi)
     elif blob.startswith(MAGIC):
         pos = len(MAGIC)
         D, pos = _varint(blob, pos)
@@ -95,6 +101,23 @@ def cmd_decompress(a):
 
 def cmd_info(a):
     blob = Path(a.file).read_bytes()
+    if blob.startswith(MAGIC_C):
+        from utils.piarc_v6c import TF_KINDS
+        rev = {v: k for k, v in TF_KINDS.items()}
+        p = len(MAGIC_C)
+        K, p = _varint(blob, p)
+        D, p = _varint(blob, p)
+        near, p = _varint(blob, p)
+        n_refs, p = _varint(blob, p)
+        orig_len, p = _varint(blob, p)
+        meta_len, p = _varint(blob, p)
+        tf_kind, tf_param = blob[p], blob[p + 1]
+        print(f"PIARC v6c: K={K} словарей по {D:,} Б, near={near:,}, ссылок={n_refs:,}, "
+              f"orig={orig_len:,}, meta={meta_len:,} Б, "
+              f"tf={rev.get(tf_kind, tf_kind)}={tf_param}, файл={len(blob):,} Б")
+        print(f"  π-gain = {len(blob)-orig_len:+d} Б "
+              f"({100*(len(blob)-orig_len)/max(orig_len,1):+.2f} %)")
+        return
     if blob.startswith(MAGIC_B):
         p = len(MAGIC_B)
         vals = []
