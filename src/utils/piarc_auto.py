@@ -108,45 +108,17 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
                             best = r
     st2.sort(key=lambda x: x[0])
 
-    # --- стадия 3: доводка шагом 1
+    # --- стадии 3–4: полный скан параметра 0..255 по всем top-константам,
+    #     обоим D, обоим тирам, xor|add (bytes.translate делает скан быстрым)
     if not fast:
         for ci, name in top:
             for D in D_OPTS:
                 for near in (D, D // 8):
                     for kind in ("xor", "add"):
-                        for prm in range(0, 64):
+                        for prm in range(0, 256):
                             r = cand(ci, name, D, near, kind, prm)
                             if r is not None and len(r[0]) < len(best[0]):
                                 best = r
-
-    # --- стадия 4: скан параметра 0..255 по всем top-константам (шаг 8),
-    #     затем точный шаг 1 по 4 лучшим различным конфигам
-    if not fast:
-        st4 = []
-        for ci, name in top:
-            for D in D_OPTS:
-                for near in (D, D // 8):
-                    for kind in ("xor", "add"):
-                        for prm in range(0, 256, 8):
-                            r = cand(ci, name, D, near, kind, prm)
-                            if r is None:
-                                continue
-                            st4.append((len(r[0]), ci, name, D, near, kind))
-                            if len(r[0]) < len(best[0]):
-                                best = r
-        st4.sort(key=lambda x: x[0])
-        refined = set()
-        for _s, ci, name, D, near, kind in st4:
-            key = (ci, name, D, near, kind)
-            if key in refined:
-                continue
-            refined.add(key)
-            for prm in range(0, 256):
-                r = cand(ci, name, D, near, kind, prm)
-                if r is not None and len(r[0]) < len(best[0]):
-                    best = r
-            if len(refined) == 4:
-                break
     return best
 
 

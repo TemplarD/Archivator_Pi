@@ -39,8 +39,11 @@ pi_hex = (ROOT / "data/pi_storage/pi_hex_100000000.txt").read_text().strip()
 pi_bytes = bytes.fromhex(pi_hex[:1_000_000])
 
 expected = {}
-for m in re.finditer(r"\|\s*`test_compare/([a-z_0-9.]+)`\s*\|\s*([\d\s]+)\|\s*\*\*([\d\s]+)\*\*", text):
-    expected[m.group(1)] = int(m.group(3).replace(" ", "").replace("\u202f", ""))
+for m in re.finditer(
+        r"(?:\[`test_compare/([a-z_0-9.]+)`\]\(test_compare/[^)]+\)|`test_compare/([a-z_0-9.]+)`)"
+        r"\s*\|\s*([\d\s]+)\|\s*\*\*([\d\s]+)\*\*", text):
+    name = m.group(1) or m.group(2)
+    expected[name] = int(m.group(4).replace(" ", "").replace("\u202f", ""))
 
 print(f"\nфайлов в таблице README: {len(expected)}")
 ok = True

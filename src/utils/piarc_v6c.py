@@ -98,33 +98,44 @@ def _rv(data: bytes, pos: int):
 
 
 # ------------------------------------------------------------------ трансформации
+_TF_TABLES: dict[tuple[int, int], bytes] = {}
+
+
+def _tf_table(kind: int, param: int) -> bytes:
+    """256-байтная таблица перестановки (кэш) — bytes.translate работает на C."""
+    key = (kind, param)
+    tab = _TF_TABLES.get(key)
+    if tab is None:
+        if kind == 1:
+            tab = bytes(b ^ param for b in range(256))
+        elif kind == 2:
+            tab = bytes((b + param) & 0xFF for b in range(256))
+        else:
+            r = param & 7
+            tab = bytes(b if r == 0 else (((b << r) | (b >> (8 - r))) & 0xFF)
+                        for b in range(256))
+        _TF_TABLES[key] = tab
+    return tab
+
+
 def transform(data: bytes, kind: int, param: int) -> bytes:
     if kind == 0:
         return data
-    if kind == 1:                       # xor
-        return bytes(b ^ param for b in data)
-    if kind == 2:                       # add mod 256
-        return bytes((b + param) & 0xFF for b in data)
-    if kind == 3:                       # rotate bits (param 1..7)
-        r = param & 7
-        if r == 0:
-            return data
-        return bytes(((b << r) | (b >> (8 - r))) & 0xFF for b in data)
-    raise ValueError(kind)
+    if kind not in (1, 2, 3):
+        raise ValueError(kind)
+    return data.translate(_tf_table(kind, param))
 
 
 def inverse_transform(data: bytes, kind: int, param: int) -> bytes:
     if kind == 0:
         return data
-    if kind == 1:
-        return bytes(b ^ param for b in data)
-    if kind == 2:
-        return bytes((b - param) & 0xFF for b in data)
+    if kind == 1:                       # xor — сам себе обратный
+        return data.translate(_tf_table(1, param))
+    if kind == 2:                       # add: обратный = add(-param)
+        return data.translate(_tf_table(2, (-param) & 0xFF))
     if kind == 3:
         r = param & 7
-        if r == 0:
-            return data
-        return bytes(((b >> r) | (b << (8 - r))) & 0xFF for b in data)
+        return data.translate(_tf_table(3, (8 - r) & 7))
     raise ValueError(kind)
 
 
@@ -135,9 +146,10 @@ def index3(d: bytes):
     return idx
 
 
-def _cost_bits(k_idx: int, far: bool, n_dicts: int, near_bits: int, full_bits: int):
+def _cost_bits(k_idx: int, far: bool, n_dicts: int, near_bits: int, full_bits: int,
+               tiered: bool = True):
     dbid = max(1, math.ceil(math.log2(n_dicts))) if n_dicts > 1 else 0
-    return dbid + 1 + (full_bits if far else near_bits)
+    return dbid + (1 if tiered else 0) + (full_bits if far else near_bits)
 
 
 def find_refs(data: bytes, dicts, idxs, near: int, max_match: int = MAX_MATCH):
@@ -146,6 +158,7 @@ def find_refs(data: bytes, dicts, idxs, near: int, max_match: int = MAX_MATCH):
     n_dicts = len(dicts)
     full_bits = max(1, math.ceil(math.log2(len(dicts[0]))))
     near_bits = max(1, math.ceil(math.log2(near)))
+    tiered = near < len(dicts[0])
     refs = []
     i = 0
     while i + 3 <= n:
@@ -164,7 +177,7 @@ def find_refs(data: bytes, dicts, idxs, near: int, max_match: int = MAX_MATCH):
                 if l < 3:
                     continue
                 far = p >= near
-                cost = _cost_bits(did, far, n_dicts, near_bits, full_bits)
+                cost = _cost_bits(did, far, n_dicts, near_bits, full_bits, tiered)
                 gain = 8 * l - cost - FRAMING_BITS
                 if best is None or gain > best[0]:
                     best = (gain, l, did, p)
@@ -197,11 +210,13 @@ def encode_refs(data: bytes, dicts, refs, near: int,
     meta = enc.finish()
 
     bw = BitWriter()
+    tiered = near < D
     for _off, _ln, did, p in refs:
         if dbid:
             bw.write(did, dbid)
         far = p >= near
-        bw.write(1 if far else 0, 1)
+        if tiered:
+            bw.write(1 if far else 0, 1)
         bw.write(p, full_bits if far else near_bits)
     posblob = bw.finish()
 
@@ -301,8 +316,11 @@ def decode(blob: bytes, dicts) -> bytes:
         out += raw[rp:rp + gap]
         rp += gap
         did = br.read(dbid) if dbid else 0
-        far = br.read(1)
-        pos = br.read(full_bits if far else near_bits)
+        if near < D:
+            far = br.read(1)
+            pos = br.read(full_bits if far else near_bits)
+        else:
+            pos = br.read(full_bits)
         out += dicts[did][pos:pos + ln]
     out += raw[rp:rp + tail]
     if len(out) != orig_len:

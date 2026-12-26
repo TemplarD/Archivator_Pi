@@ -33,6 +33,7 @@ def find_refs_np(data: bytes, buf: bytes, index, near: int,
         return []
     full_bits = max(1, math.ceil(math.log2(D)))
     near_bits = max(1, math.ceil(math.log2(near)))
+    tiered = near < D
 
     dc = codes3(data)
     left = np.searchsorted(sc, dc, side="left")
@@ -61,7 +62,7 @@ def find_refs_np(data: bytes, buf: bytes, index, near: int,
                    and l < max_match):
                 l += 1
             far = p >= near
-            cost = 1 + (full_bits if far else near_bits)
+            cost = (1 if tiered else 0) + (full_bits if far else near_bits)
             gain = 8 * l - cost - FRAMING_BITS
             if best_gain is None or gain > best_gain:
                 best_gain, best, bestp = gain, l, p
