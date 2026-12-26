@@ -22,7 +22,7 @@ xor/add × тиры near/far × D), `docs/research/PIARC_V6C.md`:
 |---|---:|---:|---:|---|:---:|
 | `test_compare/long_repeat.bin` | 20 000 | **12 024** | **+39.88 %** | v6c 2π D=250k add=45 | ✅ MATCH |
 | `test_compare/text_utf8.txt` | 12 000 | **10 815** | **+9.88 %** | v6c ln2 D=250k xor=60 | ✅ MATCH |
-| `test_compare/text_repeated.txt` | 8 600 | **8 241** | **+4.17 %** | v6c π D=125k add=3 | ✅ MATCH |
+| `test_compare/text_repeated.txt` | 8 600 | **8 039** | **+6.52 %** | v6c π D=125k add=162 | ✅ MATCH |
 | `test_compare/low_entropy.bin` | 102 400 | 102 037 | +0.35 % | v6c √2 D=250k add=8 | ✅ MATCH |
 | `test_compare/random.bin` | 8 000 | 8 056 | −0.70 % | v6b π D=125k xor=64 | ✅ MATCH |
 

@@ -112,6 +112,18 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
                                                prm, ci, name)
                             if len(blob) < len(best[0]):
                                 best = (blob, info)
+    # --- стадия 4: полный скан параметра трансформации 0..255 для лучшего конфига
+    if not fast and best[1].get("fmt") == "v6c":
+        info = best[1]
+        name = info["const"]
+        ci = NAMES.index(name) if name in NAMES else 0
+        D, near = info["D"], info["near"]
+        kind = info["tf"].split("=")[0]
+        pi, idx = get(name, ci, D)
+        for prm in range(0, 256):
+            blob, inf = _cand(data, pi, idx, D, near, kind, prm, ci, name)
+            if len(blob) < len(best[0]):
+                best = (blob, inf)
     return best
 
 
