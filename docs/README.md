@@ -40,6 +40,16 @@
 | [research/pi-compression-strategies.md](research/pi-compression-strategies.md) | стратегии π-сжатия |
 | research/pi_theory_limit.png, research/pi_breakeven.png | графики потолка и точки окупаемости |
 
+## Раскладка тестов и бенчмарков
+
+| где | что |
+|---|---|
+| `tests/chudnovsky/`, `tests/multi_thread/`, `tests/performance_tests/`, `tests/search_engine/`, `tests/compression_tests/` | штатные тесты генерации π, многопоточности, поиска и сжатия |
+| `tests/formats/` | roundtrip-тесты форматов: `_test_format_v3.py`, `_test_v4_roundtrip.py`, `_test_v5_roundtrip.py`, `_verify_roundtrip.py` |
+| `tests/bbp/` | проверки BBP: `_test_bbp.py`, `_test_bbp2.py`, `_test_bbp_cpp.py`, `_test_bbp_large.py`, `debug_bbp.py` |
+| `tests/legacy/` | старые интеграционные прогоны (`simple_test.py`, `test_binary_pi.py`, `test_working_extraction.py`, `test_1M_pi_cache.py`, `test_adaptive_compression.py`) |
+| `tools/bench/` | бенчмарки: `_codec_bench.py`, `_compare_all.py`, `_final_bench.py`, `_gen_test_files.py`, `thread_info.py` |
+
 ## Скрипты замеров (`docs/research/`)
 
 Ключевые (остальные — там же, по именам):

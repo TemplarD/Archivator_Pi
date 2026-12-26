@@ -6,9 +6,11 @@
 Архиватор, использующий цифры π как словарь: данные заменяются ссылками
 `(позиция в π, длина)`, непокрытые байты пишутся литералами.
 
-> **Честно о результатах.** На сегодня π-сжатие даёт **0.2–1.8 %** экономии на
-> тестовых файлах (замеры ниже, roundtrip проверен). Оценка потолка модели —
-> **до ~2 %** (`docs/research/MATH_DIRECTIONS.md`). Прежние заявления
+> **Честно о результатах.** На тестовых файлах π-сжатие даёт от **+0.35 %** до
+> **+39.9 %** экономии (после трансформаций данных и подбора константы-словаря;
+> roundtrip проверен). Случайные данные по-прежнему чуть больше оригинала
+> (−0.7 %). Оценка потолка модели для «чистого» hex-словаря —
+> [`docs/research/MATH_DIRECTIONS.md`](docs/research/MATH_DIRECTIONS.md). Прежние заявления
 > «2–5× лучше LZMA» замерами **не подтверждаются** и из README убраны.
 
 ---
@@ -16,19 +18,19 @@
 ## 📊 Что реально работает (замерено)
 
 PIARC **v6c** (авто-поиск: константы π, 2π, π/2, π², √2, e, φ, ln2 × трансформации
-xor/add × тиры near/far × D), `docs/research/PIARC_V6C.md`:
+xor/add × тиры near/far × D), [`docs/research/PIARC_V6C.md`](docs/research/PIARC_V6C.md):
 
 | файл | orig | **лучший** | выигрыш | конфиг | roundtrip |
 |---|---:|---:|---:|---|:---:|
-| `test_compare/long_repeat.bin` | 20 000 | **12 024** | **+39.88 %** | v6c 2π D=250k add=45 | ✅ MATCH |
-| `test_compare/text_utf8.txt` | 12 000 | **10 815** | **+9.88 %** | v6c ln2 D=250k xor=60 | ✅ MATCH |
-| `test_compare/text_repeated.txt` | 8 600 | **8 039** | **+6.52 %** | v6c π D=125k add=162 | ✅ MATCH |
-| `test_compare/low_entropy.bin` | 102 400 | 102 037 | +0.35 % | v6c √2 D=250k add=8 | ✅ MATCH |
-| `test_compare/random.bin` | 8 000 | 8 056 | −0.70 % | v6b π D=125k xor=64 | ✅ MATCH |
+| [`test_compare/long_repeat.bin`](test_compare/long_repeat.bin) | 20 000 | **12 024** | **+39.88 %** | v6c 2π D=250k add=45 | ✅ MATCH |
+| [`test_compare/text_utf8.txt`](test_compare/text_utf8.txt) | 12 000 | **10 815** | **+9.88 %** | v6c ln2 D=250k xor=60 | ✅ MATCH |
+| [`test_compare/text_repeated.txt`](test_compare/text_repeated.txt) | 8 600 | **8 039** | **+6.52 %** | v6c π D=125k add=162 | ✅ MATCH |
+| [`test_compare/low_entropy.bin`](test_compare/low_entropy.bin) | 102 400 | 102 037 | +0.35 % | v6c √2 D=250k add=8 | ✅ MATCH |
+| [`test_compare/random.bin`](test_compare/random.bin) | 8 000 | 8 056 | −0.70 % | v6b π D=125k xor=64 | ✅ MATCH |
 
 Ранее (v6, hex-словарь) было +1.82 % / −0.19 % / −0.19 % / −0.84 % / −1.63 % —
 байтовый словарь дал −1 бит на ссылку, XOR-режим и авто-D добавили остальное
-(`docs/research/PIARC_V6B.md`).
+([`docs/research/PIARC_V6B.md`](docs/research/PIARC_V6B.md)).
 
 Ключ к выигрышу — **энтропийное кодирование обрамления**: разрывы и длины ссылок
 жмутся адаптивным range-coder'ом (≈0.11–0.18 Б на ссылку вместо ~1 Б в v5).
@@ -68,14 +70,14 @@ python3 src/piarc_gui.py
 **Сжать → .piarc / Распаковать / Инфо / GPU / Очистить**, прогресс-бар и лог.
 Сжатие идёт через авто-выбор (`compress_best`: v6c/v6b + константы + трансформации),
 в логе печатается выбранный конфиг и результат roundtrip. Проверено под xvfb
-(`docs/research/_gui_smoke.py`): text_repeated 8 600 → 8 039, roundtrip OK.
-Скриншот: `docs/piarc_gui.png`.
+([`docs/research/_gui_smoke.py`](docs/research/_gui_smoke.py)): text_repeated 8 600 → 8 039, roundtrip OK.
+Скриншот: [`docs/piarc_gui.png`](docs/piarc_gui.png).
 
 ### π-словарь
 
 `data/pi_storage/pi_hex_<N>.txt` — hex-цифры π. Если файла нет, CLI сгенерирует
-его через `gmpy2` (MPFR). Текущие кэши: `data/pi_storage/pi_hex_1000000.txt`,
-`data/pi_storage/pi_hex_2000000.txt`, `data/pi_storage/pi_hex_100000000.txt`
+его через `gmpy2` (MPFR). Текущие кэши: [`data/pi_storage/pi_hex_1000000.txt`](data/pi_storage/pi_hex_1000000.txt),
+[`data/pi_storage/pi_hex_2000000.txt`](data/pi_storage/pi_hex_2000000.txt), [`data/pi_storage/pi_hex_100000000.txt`](data/pi_storage/pi_hex_100000000.txt)
 (100M цифр с Kaggle, ~100 МБ; все они в `.gitignore`).
 Константы (2π, e, ln2, √2, φ, π/2, π²) кэшируются рядом: `data/pi_storage/const_*.bin`.
 
@@ -85,9 +87,9 @@ python3 src/piarc_gui.py
 
 Ссылка = **(позиция, длина)**: начало + число байт; конец = `pos + len` и не хранится.
 Общее у всех версий: разрывы и длины жмутся адаптивным бинарным range-coder'ом
-(`src/utils/range_coder.py`), литералы пишутся как есть.
+([`src/utils/range_coder.py`](src/utils/range_coder.py)), литералы пишутся как есть.
 
-### v6c — основной (`src/utils/piarc_v6c.py`, magic `PIAR6C\0`)
+### v6c — основной ([`src/utils/piarc_v6c.py`](src/utils/piarc_v6c.py), magic `PIAR6C\0`)
 
 ```
 magic 'PIAR6C\0'
@@ -107,12 +109,12 @@ raw                 литералы: orig_len − Σlen байт
 (`cost = 1 + bits позиции`, для дальнего тира — больше бит, поэтому туда попадают
 только длинные матчи).
 
-### v6b — байтовый словарь + XOR (`src/utils/piarc_v6b.py`, magic `PIAR6B\0`)
+### v6b — байтовый словарь + XOR ([`src/utils/piarc_v6b.py`](src/utils/piarc_v6b.py), magic `PIAR6B\0`)
 
 То же, но без тиров и констант: `D`, `n_refs`, `orig_len`, `meta_len`, `pbits`,
 `xor_key` (перебор 1/16/64 ключей), затем meta/positions/raw.
 
-### v6 — hex-словарь (`src/utils/piarc_v6.py`, magic `PIAR6\0`)
+### v6 — hex-словарь ([`src/utils/piarc_v6.py`](src/utils/piarc_v6.py), magic `PIAR6\0`)
 
 ```
 varint D (hex-цифры), n_refs, orig_len, meta_len, pbits
@@ -121,17 +123,17 @@ meta (range-coded) | positions (n_refs × pbits бит) | raw
 
 ### Ранние версии
 
-`src/utils/piarc_v4.py`, `src/utils/piarc_v5.py` — рабочий roundtrip, без энтропийного
-обрамления; `src/utils/piarc_format.py` (v3) — не декодировался (`data_offset` не писался).
+[`src/utils/piarc_v4.py`](src/utils/piarc_v4.py), [`src/utils/piarc_v5.py`](src/utils/piarc_v5.py) — рабочий roundtrip, без энтропийного
+обрамления; [`src/utils/piarc_format.py`](src/utils/piarc_format.py) (v3) — не декодировался (`data_offset` не писался).
 
-Авто-выбор лучшего формата и конфигурации: `src/utils/piarc_auto.py`
-(`compress_best` / `decompress_best`), numpy-индекс для поиска — `src/utils/v6c_fast.py`.
+Авто-выбор лучшего формата и конфигурации: [`src/utils/piarc_auto.py`](src/utils/piarc_auto.py)
+(`compress_best` / `decompress_best`), numpy-индекс для поиска — [`src/utils/v6c_fast.py`](src/utils/v6c_fast.py).
 
 ---
 
 ## 🧮 Алгоритмы вычисления π (проверены)
 
-`docs/research/_survey_pi_algorithms.py` — все методы сверены с эталоном MPFR:
+[`docs/research/_survey_pi_algorithms.py`](docs/research/_survey_pi_algorithms.py) — все методы сверены с эталоном MPFR:
 
 | метод | цифр | время, с | совпало |
 |---|---:|---:|:---:|
@@ -144,13 +146,13 @@ meta (range-coded) | positions (n_refs × pbits бит) | raw
 Chudnovsky на 100 000 цифр — **0.14 с** (gmpy2).
 
 **BBP** — доступ к hex-цифре с любой позиции без предыдущих; C++ реализация
-проверена (`docs/research/_check_bbp_positions.py`): позиции 1 000 / 12 345 /
+проверена ([`docs/research/_check_bbp_positions.py`](docs/research/_check_bbp_positions.py)): позиции 1 000 / 12 345 /
 100 000 / 500 000 / 999 000 совпали с кэшем, стоимость O(n) на цифру
 (`bbp_hex_digit(10⁶)` ≈ 1.07 с).
 
-C++ ядро (`src/cpp_core`, pybind11): Chudnovsky + BBP, `optimal_threads=39`;
+C++ ядро ([`src/cpp_core`](src/cpp_core), pybind11): Chudnovsky + BBP, `optimal_threads=39`;
 гипертрейдинг даёт **+25–30 %** (0.28 с против 0.40 с на 20 физических ядрах) —
-`docs/research/THREADS.md`.
+[`docs/research/THREADS.md`](docs/research/THREADS.md).
 
 ---
 
@@ -158,17 +160,17 @@ C++ ядро (`src/cpp_core`, pybind11): Chudnovsky + BBP, `optimal_threads=39`;
 
 | путь | статус (Fury X, gfx803) | скорость (1M hex-цифр π, 7549 needles) |
 |---|---|---:|
-| Vulkan RADV (`tools/vulkan_pi_search/`) | ✅ работает | **892 МБ/с** (0.0011 с) |
-| HIP через ROCm 7 из бандла strata (`tools/hip_pi_search/`) | ✅ работает | 143 МБ/с (0.0070 с) |
+| Vulkan RADV ([`tools/vulkan_pi_search/`](tools/vulkan_pi_search/)) | ✅ работает | **892 МБ/с** (0.0011 с) |
+| HIP через ROCm 7 из бандла strata ([`tools/hip_pi_search/`](tools/hip_pi_search/)) | ✅ работает | 143 МБ/с (0.0070 с) |
 | OpenCL rusticl / Clover | 0 устройств | — |
 | CPU numpy | — | 44 МБ/с |
 
 Все три дают одинаковые 115 115 попаданий (сверено с CPU).
-Гибрид GPU+CPU: `docs/research/_bench_cpu_gpu_search.py` → 936 МБ/с суммарно.
+Гибрид GPU+CPU: [`docs/research/_bench_cpu_gpu_search.py`](docs/research/_bench_cpu_gpu_search.py) → 936 МБ/с суммарно.
 
-Выбор устройства и профили — `src/gpu_backend.py` + секция `gpu` в `pi_config.yaml`
+Выбор устройства и профили — [`src/gpu_backend.py`](src/gpu_backend.py) + секция `gpu` в [`pi_config.yaml`](pi_config.yaml)
 (`enabled`, `backend`, `device_index`, `compute_profile` = auto/throughput/balanced/low_memory/cpu).
-Документация: `docs/GPU_VULKAN.md`, `docs/GPU_HIP.md`, `docs/gpu_backend.md`.
+Документация: [`docs/GPU_VULKAN.md`](docs/GPU_VULKAN.md), [`docs/GPU_HIP.md`](docs/GPU_HIP.md), [`docs/gpu_backend.md`](docs/gpu_backend.md).
 
 ---
 
@@ -178,15 +180,15 @@ C++ ядро (`src/cpp_core`, pybind11): Chudnovsky + BBP, `optimal_threads=39`;
 
 | что | где |
 |---|---|
-| аудит π-сжатия (что реально, что нет) | `docs/research/AUDIT_REPORT_2026-12-25.md` |
-| математика: BBP, Plouffe 2022, Zudilin 2024 (base 5), обратная задача | `docs/research/MATH_DIRECTIONS.md` |
-| PIARC v6: формат, замеры, свип параметров | `docs/research/PIARC_V6.md` |
-| PIARC v6b: байтовый словарь, XOR, авто-D | `docs/research/PIARC_V6B.md` |
-| PIARC v6c: константы, трансформации, тиры, авто-поиск | `docs/research/PIARC_V6C.md` |
-| потоки: HT +25–30 % | `docs/research/THREADS.md` |
-| Kaggle 10M hex-π: нормальность + поиск | `docs/kaggle/pi_big/REPORT.md` |
-| Kaggle 100M hex-π | `docs/kaggle/pi_100m/REPORT.md` |
-| циклы v6 / zstd / XOR-ключ | `docs/research/_exp_iterate_v6.py` |
+| аудит π-сжатия (что реально, что нет) | [`docs/research/AUDIT_REPORT_2026-12-25.md`](docs/research/AUDIT_REPORT_2026-12-25.md) |
+| математика: BBP, Plouffe 2022, Zudilin 2024 (base 5), обратная задача | [`docs/research/MATH_DIRECTIONS.md`](docs/research/MATH_DIRECTIONS.md) |
+| PIARC v6: формат, замеры, свип параметров | [`docs/research/PIARC_V6.md`](docs/research/PIARC_V6.md) |
+| PIARC v6b: байтовый словарь, XOR, авто-D | [`docs/research/PIARC_V6B.md`](docs/research/PIARC_V6B.md) |
+| PIARC v6c: константы, трансформации, тиры, авто-поиск | [`docs/research/PIARC_V6C.md`](docs/research/PIARC_V6C.md) |
+| потоки: HT +25–30 % | [`docs/research/THREADS.md`](docs/research/THREADS.md) |
+| Kaggle 10M hex-π: нормальность + поиск | [`docs/kaggle/pi_big/REPORT.md`](docs/kaggle/pi_big/REPORT.md) |
+| Kaggle 100M hex-π | [`docs/kaggle/pi_100m/REPORT.md`](docs/kaggle/pi_100m/REPORT.md) |
+| циклы v6 / zstd / XOR-ключ | [`docs/research/_exp_iterate_v6.py`](docs/research/_exp_iterate_v6.py) |
 | сверка README с замерами | `python3 docs/research/_verify_readme.py` |
 
 Наблюдения (замерено):
