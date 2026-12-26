@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from utils.piarc_v6 import encode, decode, MAGIC  # noqa: E402
+from utils.piarc_v6b import (encode as encode_b, decode as decode_b,  # noqa: E402
+                             MAGIC as MAGIC_B)
+from utils.piarc_v6b_auto import auto_encode  # noqa: E402
 
 PI_DIR = ROOT / "data" / "pi_storage"
 
@@ -50,41 +53,72 @@ def ensure_pi_hex(n: int) -> str:
 
 def cmd_compress(a):
     data = Path(a.file).read_bytes()
-    pi = ensure_pi_hex(a.pi_len)
-    blob = encode(data, pi, min_bytes=a.min_bytes)
+    pi_hex = ensure_pi_hex(max(a.pi_len, 2_000_000))
     out = Path(a.output) if a.output else Path(a.file + ".piarc")
+    if a.mode == "hex":
+        pi = pi_hex[:a.pi_len]
+        blob = encode(data, pi, min_bytes=a.min_bytes)
+        info = {"mode": "v6-hex", "D_bytes": len(pi) // 2, "xor_keys": 0}
+    else:
+        pi_bytes = bytes.fromhex(pi_hex)
+        blob, info = auto_encode(data, pi_bytes,
+                                 key_options=tuple(sorted({1, a.xor_keys})),
+                                 min_bytes=a.min_bytes)
+        info["mode"] = "v6b-bytes"
     out.write_bytes(blob)
     ratio = len(blob) / len(data) if data else 0
     print(f"{a.file} → {out}")
     print(f"  orig={len(data)}  архив={len(blob)}  π-gain={len(blob)-len(data):+d}  "
-          f"ratio={ratio:.4f}  (π: {a.pi_len} hex-цифр)")
+          f"ratio={ratio:.4f}")
+    print(f"  режим={info['mode']}  D={info['D_bytes']:,} байт π  "
+          f"xor-ключей={info['xor_keys']}")
 
 
 def cmd_decompress(a):
     blob = Path(a.file).read_bytes()
-    if not blob.startswith(MAGIC):
-        raise SystemExit("не PIARC v6 архив")
-    # D читаем из заголовка
-    pos = len(MAGIC)
-    D, pos = _varint(blob, pos)
-    pi = ensure_pi_hex(D)
-    data = decode(blob, pi)
-    out = Path(a.output) if a.output else Path(a.file[:-6] if a.file.endswith(".piarc") else a.file + ".out")
+    out = Path(a.output) if a.output else Path(
+        a.file[:-6] if a.file.endswith(".piarc") else a.file + ".out")
+    if blob.startswith(MAGIC_B):
+        pos = len(MAGIC_B)
+        D, pos = _varint(blob, pos)
+        pi = bytes.fromhex(ensure_pi_hex(2 * D)[:2 * D])
+        data = decode_b(blob, pi)
+    elif blob.startswith(MAGIC):
+        pos = len(MAGIC)
+        D, pos = _varint(blob, pos)
+        data = decode(blob, ensure_pi_hex(D))
+    else:
+        raise SystemExit("не PIARC v6/v6b архив")
     out.write_bytes(data)
     print(f"{a.file} → {out}  ({len(data)} байт)")
 
 
 def cmd_info(a):
     blob = Path(a.file).read_bytes()
+    if blob.startswith(MAGIC_B):
+        p = len(MAGIC_B)
+        vals = []
+        for _ in range(5):
+            v, p = _varint(blob, p)
+            vals.append(v)
+        D, n_refs, orig_len, meta_len, pbits = vals
+        xor_key = blob[p]
+        print(f"PIARC v6b: D={D:,} байт π, ссылок={n_refs:,}, orig={orig_len:,}, "
+              f"meta={meta_len:,} Б, pbits={pbits}, xor_key={xor_key}, "
+              f"файл={len(blob):,} Б")
+        print(f"  цена ссылки ≈ {pbits/8:.2f} Б (позиция) + "
+              f"{meta_len/max(n_refs,1):.2f} Б (обрамление)")
+        print(f"  π-gain = {len(blob)-orig_len:+d} Б "
+              f"({100*(len(blob)-orig_len)/max(orig_len,1):+.2f} %)")
+        return
     if not blob.startswith(MAGIC):
-        raise SystemExit("не PIARC v6 архив")
+        raise SystemExit("не PIARC v6/v6b архив")
     p = len(MAGIC)
     vals = []
     for _ in range(5):
         v, p = _varint(blob, p)
         vals.append(v)
     D, n_refs, orig_len, meta_len, pbits = vals
-    stored = orig_len - n_refs  # информативно
     print(f"PIARC v6: D={D:,} hex-цифр π, ссылок={n_refs:,}, orig={orig_len:,}, "
           f"meta={meta_len:,} Б, pbits={pbits}, файл={len(blob):,} Б")
     print(f"  цена ссылки ≈ {pbits/8:.2f} Б (позиция) + {meta_len/max(n_refs,1):.2f} Б (обрамление)")
@@ -119,6 +153,10 @@ def main(argv=None):
                    help="сколько hex-цифр π использовать (default 1e6)")
     c.add_argument("--min-bytes", type=int, default=3,
                    help="минимальная длина ссылки в байтах (default 3)")
+    c.add_argument("--mode", choices=("auto", "hex"), default="auto",
+                   help="auto = байтовый словарь v6b + подбор D и XOR-ключа; hex = v6")
+    c.add_argument("--xor-keys", type=int, default=64,
+                   help="сколько XOR-ключей перебрать в режиме auto (default 64)")
     c.set_defaults(func=cmd_compress)
 
     d = sub.add_parser("decompress", help="распаковать")
