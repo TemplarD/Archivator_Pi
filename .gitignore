@@ -160,3 +160,6 @@ test_1M.blocks
 test_final.blocks
 test_real.blocks
 tools/vulkan_pi_search/vk_find4
+tools/hip_pi_search/hip_find4
+tools/hip_pi_search/hip_dlopen_test
+tools/hip_pi_search/*.o
