@@ -95,10 +95,15 @@ def _rv(data: bytes, pos: int):
 # ------------------------------------------------------------------ encode
 def encode(data: bytes, pi_hex: str, min_bytes: int = 3,
            max_match_hex: int = MAX_MATCH_HEX) -> bytes:
-    D = len(pi_hex)
-    pbits = max(1, math.ceil(math.log2(D))) if D > 1 else 1
     refs = find_refs(data, pi_hex, min_bytes=min_bytes,
                      max_match_hex=max_match_hex)
+    return encode_refs(data, pi_hex, refs)
+
+
+def encode_refs(data: bytes, pi_hex: str, refs) -> bytes:
+    """Упаковка готового списка ссылок [(byte_off, nbytes, pi_pos)]."""
+    D = len(pi_hex)
+    pbits = max(1, math.ceil(math.log2(D))) if D > 1 else 1
 
     # метаданные: (gap, len) по ссылкам + хвостовой gap
     enc = RangeEncoder()

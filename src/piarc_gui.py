@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""PIARC v6 — простой десктопный интерфейс (Tkinter, без внешних зависимостей).
+
+Запуск:  python3 src/piarc_gui.py
+Работает на системном python3 (нужен только stdlib; gmpy2 — если нет кэша π).
+"""
+from __future__ import annotations
+
+import sys
+import threading
+import time
+from pathlib import Path
+
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from utils.piarc_v6 import encode, decode, MAGIC  # noqa: E402
+
+PI_DIR = ROOT / "data" / "pi_storage"
+
+
+def get_pi(n: int) -> str:
+    p = PI_DIR / f"pi_hex_{n}.txt"
+    if p.exists():
+        return p.read_text().strip()[:n]
+    p6 = PI_DIR / "pi_hex_1000000.txt"
+    if n <= 1_000_000 and p6.exists():
+        return p6.read_text().strip()[:n]
+    raise FileNotFoundError(
+        f"нет π-словаря {p.name}; положи файл в data/pi_storage/ "
+        f"или запусти: python3 src/piarc_cli.py compress <file> --pi-len {n}")
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("PIARC v6 — π-архиватор")
+        self.geometry("780x520")
+        self.path = tk.StringVar(value="")
+        self.pi_len = tk.IntVar(value=1_000_000)
+        self.min_bytes = tk.IntVar(value=3)
+        self._build()
+
+    # ------------------------------------------------------------- UI
+    def _build(self):
+        top = ttk.Frame(self, padding=10)
+        top.pack(fill="x")
+
+        ttk.Label(top, text="Файл:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(top, textvariable=self.path, width=60).grid(row=0, column=1,
+                                                             padx=6, sticky="we")
+        ttk.Button(top, text="Выбрать…", command=self.browse).grid(row=0, column=2)
+
+        opts = ttk.Frame(self, padding=(10, 0))
+        opts.pack(fill="x")
+        ttk.Label(opts, text="π hex-цифр:").grid(row=0, column=0, sticky="w")
+        ttk.Spinbox(opts, from_=10_000, to=100_000_000, increment=100_000,
+                    textvariable=self.pi_len, width=12).grid(row=0, column=1, padx=6)
+        ttk.Label(opts, text="мин. длина ссылки (байт):").grid(row=0, column=2, sticky="w")
+        ttk.Spinbox(opts, from_=2, to=8, textvariable=self.min_bytes,
+                    width=4).grid(row=0, column=3, padx=6)
+
+        btns = ttk.Frame(self, padding=10)
+        btns.pack(fill="x")
+        for text, cmd in (("Сжать → .piarc", self.do_compress),
+                          ("Распаковать", self.do_decompress),
+                          ("Инфо", self.do_info),
+                          ("GPU", self.do_gpu),
+                          ("Очистить", self.clear)):
+            ttk.Button(btns, text=text, command=cmd).pack(side="left", padx=4)
+
+        self.prog = ttk.Progressbar(self, mode="indeterminate")
+        self.prog.pack(fill="x", padx=10)
+
+        self.log = tk.Text(self, height=18, wrap="word")
+        self.log.pack(fill="both", expand=True, padx=10, pady=8)
+        self.msg("Готово. Выбери файл и нажми «Сжать». π-словарь: "
+                 f"{PI_DIR}/pi_hex_<N>.txt")
+
+    # ------------------------------------------------------------- helpers
+    def msg(self, text: str):
+        self.log.insert("end", text.rstrip() + "\n")
+        self.log.see("end")
+
+    def browse(self):
+        p = filedialog.askopenfilename()
+        if p:
+            self.path.set(p)
+
+    def clear(self):
+        self.log.delete("1.0", "end")
+
+    def _run(self, fn):
+        self.prog.start(12)
+        self.update_idletasks()
+
+        def worker():
+            t0 = time.time()
+            try:
+                fn()
+            except Exception as exc:                       # noqa: BLE001
+                self.msg(f"ОШИБКА: {exc}")
+            finally:
+                self.prog.stop()
+                self.msg(f"— за {time.time()-t0:.1f} с —")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    # ------------------------------------------------------------- actions
+    def do_compress(self):
+        path = self.path.get()
+        if not path or not Path(path).is_file():
+            messagebox.showwarning("PIARC", "Выбери файл")
+            return
+
+        def job():
+            data = Path(path).read_bytes()
+            pi = get_pi(self.pi_len.get())
+            blob = encode(data, pi, min_bytes=self.min_bytes.get())
+            out = Path(path + ".piarc")
+            out.write_bytes(blob)
+            back = decode(blob, pi)
+            self.msg(f"{path} → {out}")
+            self.msg(f"  orig={len(data):,}  архив={len(blob):,}  "
+                     f"π-gain={len(blob)-len(data):+,}  ratio={len(blob)/max(len(data),1):.4f}")
+            self.msg(f"  roundtrip: {'OK' if back == data else 'FAIL'}")
+
+        self._run(job)
+
+    def do_decompress(self):
+        path = self.path.get()
+        if not path or not Path(path).is_file():
+            messagebox.showwarning("PIARC", "Выбери .piarc файл")
+            return
+
+        def job():
+            blob = Path(path).read_bytes()
+            if not blob.startswith(MAGIC):
+                raise ValueError("это не PIARC v6 архив")
+            pos = len(MAGIC)
+            v = 0
+            shift = 0
+            while True:
+                b = blob[pos]
+                pos += 1
+                v |= (b & 0x7F) << shift
+                if not (b & 0x80):
+                    break
+                shift += 7
+            pi = get_pi(v)
+            data = decode(blob, pi)
+            out = Path(path[:-6] if path.endswith(".piarc") else path + ".out")
+            out.write_bytes(data)
+            self.msg(f"{path} → {out}  ({len(data):,} байт)")
+
+        self._run(job)
+
+    def do_info(self):
+        path = self.path.get()
+        if not path or not Path(path).is_file():
+            messagebox.showwarning("PIARC", "Выбери .piarc файл")
+            return
+
+        def job():
+            blob = Path(path).read_bytes()
+            if not blob.startswith(MAGIC):
+                raise ValueError("это не PIARC v6 архив")
+            p = len(MAGIC)
+            vals = []
+            for _ in range(5):
+                v = 0
+                shift = 0
+                while True:
+                    b = blob[p]
+                    p += 1
+                    v |= (b & 0x7F) << shift
+                    if not (b & 0x80):
+                        break
+                    shift += 7
+                vals.append(v)
+            D, n_refs, orig, meta_len, pbits = vals
+            self.msg(f"PIARC v6: D={D:,} hex-цифр π, ссылок={n_refs:,}, orig={orig:,}, "
+                     f"meta={meta_len:,} Б, pbits={pbits}, файл={len(blob):,} Б")
+            self.msg(f"  π-gain={len(blob)-orig:+d} Б "
+                     f"({100*(len(blob)-orig)/max(orig,1):+.2f} %)")
+
+        self._run(job)
+
+    def do_gpu(self):
+        def job():
+            from gpu_backend import gpu_info
+            self.msg(gpu_info())
+
+        self._run(job)
+
+
+if __name__ == "__main__":
+    App().mainloop()

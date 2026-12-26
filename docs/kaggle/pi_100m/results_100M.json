@@ -1,0 +1,83 @@
+{
+ "time": {
+  "gen_100M_hex": 421.9,
+  "total": 471.8
+ },
+ "head": "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+ "len": 100000000,
+ "normality": {
+  "hex_100M_chi2": 16.1,
+  "dof": 15,
+  "chi2_per_dof": 1.0721,
+  "counts": [
+   6250690,
+   6246592,
+   6255492,
+   6250592,
+   6246996,
+   6253329,
+   6251102,
+   6251231,
+   6249740,
+   6246654,
+   6248822,
+   6249493,
+   6250491,
+   6253342,
+   6248121,
+   6247313
+  ],
+  "pairs_100M": {
+   "chi2": 237.7,
+   "dof": 255,
+   "chi2_per_dof": 0.9323,
+   "distinct_pairs": 256
+  }
+ },
+ "C_bytes_per_ref": 3.322,
+ "search": {
+  "random_64k": {
+   "orig": 65536,
+   "candidate_4grams": 56728,
+   "pi_hits_4gram": 86563989,
+   "stretches": 22807,
+   "matched_bytes": 65535,
+   "hist_hex_len": {
+    "4": 3055,
+    "6": 19584,
+    "8": 167,
+    "10": 1
+   },
+   "max_hex": 10,
+   "sec": 455.4
+  },
+  "lowent_64k": {
+   "orig": 65536,
+   "candidate_4grams": 199,
+   "pi_hits_4gram": 304585,
+   "stretches": 22788,
+   "matched_bytes": 65535,
+   "hist_hex_len": {
+    "4": 3049,
+    "6": 19522,
+    "8": 214,
+    "10": 3
+   },
+   "max_hex": 10,
+   "sec": 460.5
+  },
+  "text_64k": {
+   "orig": 65536,
+   "candidate_4grams": 86,
+   "pi_hits_4gram": 131086,
+   "stretches": 22574,
+   "matched_bytes": 65536,
+   "hist_hex_len": {
+    "4": 2186,
+    "6": 20388
+   },
+   "max_hex": 6,
+   "sec": 465.4
+  }
+ }
+}
