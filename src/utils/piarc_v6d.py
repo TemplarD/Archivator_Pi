@@ -68,6 +68,25 @@ def encode_refs(data: bytes, dicts, refs, near: int, tf_kind: int = 0,
     encode_uint(enc, m_gap, len(data) - prev)
     meta = enc.finish()
 
+    # --- LZ-вариант меты: поток троек (gap, len, idx) сжимается мини-LZ
+    lz = None
+    if use_dedup and len(refs) >= 16:
+        st = bytearray()
+        prev2 = 0
+        ok = True
+        for off, ln, _did, pp in refs:
+            gap = off - prev2
+            if gap > 255 or ln > 255:
+                ok = False
+                break
+            st += bytes((gap, ln, idx_of[pp]))
+            prev2 = off + ln
+        if ok and len(st) >= 32:
+            from .meta_lz import lz_compress
+            payload = lz_compress(bytes(st))
+            if len(payload) + 4 < len(meta):
+                lz = (len(st), payload)
+
     # --- таблица позиций (если dedup) или бит-пакет позиций по ссылкам
     if use_dedup:
         bw = BitWriter()
@@ -96,13 +115,18 @@ def encode_refs(data: bytes, dicts, refs, near: int, tf_kind: int = 0,
     out = bytearray(MAGIC)
     for v in (K, D, near, len(refs), len(data)):
         _wv(out, v)
-    out += bytes((tf_kind & 0xFF, tf_param & 0xFF, const_id & 0xFF,
-                  1 if use_dedup else 0))
+    flags = (1 if use_dedup else 0) | (2 if lz else 0)
+    out += bytes((tf_kind & 0xFF, tf_param & 0xFF, const_id & 0xFF, flags))
     if use_dedup:
         _wv(out, n_uniq)
         out += posblob                     # таблица
-        _wv(out, len(meta))
-        out += meta
+        if lz:
+            _wv(out, lz[0])                # длина потока троек
+            _wv(out, len(lz[1]))
+            out += lz[1]
+        else:
+            _wv(out, len(meta))
+            out += meta
     else:
         _wv(out, len(meta))
         out += meta
@@ -138,23 +162,34 @@ def decode(blob: bytes, dicts) -> bytes:
         uniq = [br.read(full_bits) for _ in range(n_uniq)]
         p += tbl_len
 
-    meta_len, p = _rv(blob, p)
-    meta = blob[p:p + meta_len]
-    p += meta_len
-
-    dec = RangeDecoder(meta)
-    m_gap, m_len = UIntModel(), UIntModel()
-    probs_idx = [1024] * max(1, len(uniq) - 1) if dedup else []
     pairs = []
-    for _ in range(n_refs):
-        gap = decode_uint(dec, m_gap)
-        ln = decode_uint(dec, m_len)
-        idx = 0
-        if dedup and len(uniq) > 1:
-            while idx < len(uniq) - 1 and dec.decode_bit(probs_idx, idx):
-                idx += 1
-        pairs.append((gap, ln, idx))
-    tail = decode_uint(dec, m_gap)
+    tail = 0
+    if dedup and (flags & 2):
+        stream_len, p = _rv(blob, p)
+        meta_len, p = _rv(blob, p)
+        payload = blob[p:p + meta_len]
+        p += meta_len
+        from .meta_lz import lz_decompress
+        st = lz_decompress(payload, stream_len)
+        pairs = [(st[3 * i], st[3 * i + 1], st[3 * i + 2])
+                 for i in range(stream_len // 3)]
+        tail = orig_len - sum(g + l for g, l, _i in pairs)
+    else:
+        meta_len, p = _rv(blob, p)
+        meta = blob[p:p + meta_len]
+        p += meta_len
+        dec = RangeDecoder(meta)
+        m_gap, m_len = UIntModel(), UIntModel()
+        probs_idx = [1024] * max(1, len(uniq) - 1) if dedup else []
+        for _ in range(n_refs):
+            gap = decode_uint(dec, m_gap)
+            ln = decode_uint(dec, m_len)
+            idx = 0
+            if dedup and len(uniq) > 1:
+                while idx < len(uniq) - 1 and dec.decode_bit(probs_idx, idx):
+                    idx += 1
+            pairs.append((gap, ln, idx))
+        tail = decode_uint(dec, m_gap)
 
     matched = sum(ln for _g, ln, _i in pairs)
     raw_len = orig_len - matched
@@ -190,6 +225,7 @@ def peek_header(blob: bytes) -> dict:
         h[name], p = _rv(blob, p)
     h["tf_kind"], h["tf_param"], h["const_id"], h["flags"] = \
         blob[p], blob[p + 1], blob[p + 2], blob[p + 3]
+    p += 4
     h["dedup"] = bool(h["flags"] & 1)
     if h["dedup"]:
         h["n_uniq"], p = _rv(blob, p)

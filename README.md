@@ -24,10 +24,10 @@ PIARC **v6d** (v6c + дедупликация позиций ссылок; ав�
 
 | файл | orig | **лучший** | выигрыш | конфиг | roundtrip |
 |---|---:|---:|---:|---|:---:|
-| [`test_compare/long_repeat.bin`](test_compare/long_repeat.bin) | 20 000 | **156** | **+99.22 %** | v6d 2π D=250k add=45 | ✅ MATCH |
-| [`test_compare/text_utf8.txt`](test_compare/text_utf8.txt) | 12 000 | **2 668** | **+77.77 %** | v6d π/2 D=250k xor=149 | ✅ MATCH |
-| [`test_compare/text_repeated.txt`](test_compare/text_repeated.txt) | 8 600 | **2 595** | **+69.83 %** | v6d √2 D=250k add=10 | ✅ MATCH |
-| [`test_compare/low_entropy.bin`](test_compare/low_entropy.bin) | 102 400 | **53 258** | **+47.99 %** | v6d √2 D=250k xor=144 | ✅ MATCH |
+| [`test_compare/long_repeat.bin`](test_compare/long_repeat.bin) | 20 000 | **130** | **+99.35 %** | v6d+LZ 2π D=250k add=45 | ✅ MATCH |
+| [`test_compare/text_utf8.txt`](test_compare/text_utf8.txt) | 12 000 | **439** | **+96.34 %** | v6d+LZ π D=125k xor=54 | ✅ MATCH |
+| [`test_compare/text_repeated.txt`](test_compare/text_repeated.txt) | 8 600 | **219** | **+97.45 %** | v6d+LZ π D=250k xor=106 | ✅ MATCH |
+| [`test_compare/low_entropy.bin`](test_compare/low_entropy.bin) | 102 400 | **1 536** | **+98.50 %** | v6d+LZ 2π D=250k xor=8 | ✅ MATCH |
 | [`test_compare/random.bin`](test_compare/random.bin) | 8 000 | 8 056 | −0.70 % | v6b π D=125k xor=64 | ✅ MATCH |
 
 Почему v6d дал такой скачок: позиции ссылок почти всегда **одна и та же** (у `long_repeat`
