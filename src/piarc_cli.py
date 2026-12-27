@@ -70,7 +70,31 @@ def cmd_compress(a):
         info = {"mode": "v6-hex", "D_bytes": len(pi) // 2, "xor_keys": 0}
     else:
         pi_bytes = bytes.fromhex(pi_hex)
-        if getattr(a, "deep", 0):
+        if getattr(a, "win_to", 0):
+            # окно словаря: индекс строится только по pi[from:to], позиции — абсолютные
+            from utils import piarc_v6c as _c, piarc_v6d as _d, v6c_fast as _f
+            frm, to = int(a.win_from), int(a.win_to)
+            full = pi_bytes[:to]
+            win = full[frm:to]
+            best = None
+            for k in (2, 3):
+                idx_w = _f.build_index(win, k)
+                for kind in ("xor", "add"):
+                    for prm in range(256):
+                        dd = _c.transform(data, _c.TF_KINDS[kind], prm)
+                        refs = _f.find_refs_np(dd, win, idx_w, len(win),
+                                               ref_cost=11.0 if k == 2 else None,
+                                               k=k, max_cands=4 if k == 2 else 24)
+                        refs = [(o, l, did, p + frm) for (o, l, did, p) in refs]
+                        blob = _d.encode_refs(dd, [full], refs, near=len(full),
+                                              tf_kind=_c.TF_KINDS[kind], tf_param=prm,
+                                              const_id=0)
+                        if best is None or len(blob) < len(best[0]):
+                            best = (blob, {"fmt": "v6d", "const": "pi", "D": to,
+                                           "near": to, "tf": f"{kind}={prm}",
+                                           "window": [frm, to], "k": k})
+            blob, info = best
+        elif getattr(a, "deep", 0):
             from utils.piarc_parallel import compress_best as _par
             deep = int(a.deep)
             blob, info = _par(data, pi_bytes[:deep],
@@ -239,6 +263,10 @@ def main(argv=None):
                    help="сколько XOR-ключей перебрать (v6b)")
     c.add_argument("--deep", type=int, default=0,
                    help="глубина π-словаря в байтах (например 4000000) — для данных «из π»")
+    c.add_argument("--from", dest="win_from", type=int, default=0,
+                   help="начало окна словаря (байты π)")
+    c.add_argument("--to", dest="win_to", type=int, default=0,
+                   help="конец окна словаря; вместе с --from ищет только внутри окна")
     c.set_defaults(func=cmd_compress)
 
     d = sub.add_parser("decompress", help="распаковать")
