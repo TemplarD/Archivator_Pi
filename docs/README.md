@@ -7,6 +7,9 @@
 
 | документ | что внутри |
 |---|---|
+| [../ROADMAP.md](../ROADMAP.md) | дорожная карта консилиума: учёные / архитекторы / инженеры, 5 фаз |
+| [research/V6D_REPORT.md](research/V6D_REPORT.md) | **Фаза 1**: профиль архива, дедупликация позиций (v6d), +99 % на long_repeat |
+| [research/MASKS.md](research/MASKS.md) | маски: страйд, spaced seeds, алфавитные — все три в минусе |
 | [research/AUDIT_REPORT_2026-12-25.md](research/AUDIT_REPORT_2026-12-25.md) | аудит π-сжатия: что реально работает, что нет, приоритеты P0–P3 |
 | [research/PIARC_V6.md](research/PIARC_V6.md) | формат v6 (hex-словарь), range coder, свип параметров, циклы v6, скан D |
 | [research/PIARC_V6B.md](research/PIARC_V6B.md) | v6b: байтовый словарь π (−1 бит на ссылку), XOR-режим, авто-D |

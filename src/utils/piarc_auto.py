@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from . import piarc_v6b as v6b
 from . import piarc_v6c as v6c
+from . import piarc_v6d as v6d
 try:
     from . import v6c_fast as fastidx
 except Exception:                      # numpy недоступен — fallback на dict-поиск
@@ -60,7 +61,16 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
         blob = v6c.encode_refs(d, [buf], refs, near=near,
                                tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
                                const_id=ci)
-        return blob, {"fmt": "v6c", "const": name, "D": D, "near": near,
+        fmt = "v6c"
+        try:
+            b2 = v6d.encode_refs(d, [buf], refs, near=near,
+                                 tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
+                                 const_id=ci)
+            if len(b2) < len(blob):
+                blob, fmt = b2, "v6d"
+        except Exception:                       # noqa: BLE001 — v6d необязателен
+            pass
+        return blob, {"fmt": fmt, "const": name, "D": D, "near": near,
                       "tf": f"{kind}={prm}"}
 
     names = available()
@@ -123,6 +133,15 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
 
 
 def decompress_best(blob: bytes, pi_bytes: bytes | None = None) -> bytes:
+    if blob.startswith(v6d.MAGIC):
+        h = v6d.peek_header(blob)
+        name = NAMES[h["const_id"]] if h["const_id"] < len(NAMES) else "pi"
+        D = h["D"]
+        if name == "pi" and pi_bytes is not None and len(pi_bytes) >= D:
+            buf = pi_bytes[:D]
+        else:
+            buf = get_constant(name, D)[:D]
+        return v6d.decode(blob, [buf])
     if blob.startswith(MAGIC_C):
         h = v6c.peek_header(blob)
         name = NAMES[h["const_id"]] if h["const_id"] < len(NAMES) else "pi"

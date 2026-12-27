@@ -6,8 +6,8 @@
 Архиватор, использующий цифры π как словарь: данные заменяются ссылками
 `(позиция в π, длина)`, непокрытые байты пишутся литералами.
 
-> **Честно о результатах.** На тестовых файлах π-сжатие даёт от **+0.35 %** до
-> **+39.9 %** экономии (после трансформаций данных и подбора константы-словаря;
+> **Честно о результатах.** На тестовых файлах π-сжатие даёт от **+6 %** до
+> **+99 %** экономии (после дедупликации позиций, трансформаций и подбора константы;
 > roundtrip проверен). Случайные данные по-прежнему чуть больше оригинала
 > (−0.7 %). Оценка потолка модели для «чистого» hex-словаря —
 > [`docs/research/MATH_DIRECTIONS.md`](docs/research/MATH_DIRECTIONS.md). Прежние заявления
@@ -17,16 +17,22 @@
 
 ## 📊 Что реально работает (замерено)
 
-PIARC **v6c** (авто-поиск: константы π, 2π, π/2, π², √2, e, φ, ln2 × трансформации
-xor/add × тиры near/far × D), [`docs/research/PIARC_V6C.md`](docs/research/PIARC_V6C.md):
+PIARC **v6d** (v6c + дедупликация позиций ссылок; авто-поиск: константы π, 2π, π/2, π²,
+√2, e, φ, ln2 × трансформации xor/add × тиры near/far × D),
+[`docs/research/V6D_REPORT.md`](docs/research/V6D_REPORT.md),
+[`docs/research/PIARC_V6C.md`](docs/research/PIARC_V6C.md):
 
 | файл | orig | **лучший** | выигрыш | конфиг | roundtrip |
 |---|---:|---:|---:|---|:---:|
-| [`test_compare/long_repeat.bin`](test_compare/long_repeat.bin) | 20 000 | **11 399** | **+43.01 %** | v6c 2π D=250k add=45 near=D | ✅ MATCH |
-| [`test_compare/text_utf8.txt`](test_compare/text_utf8.txt) | 12 000 | **10 815** | **+9.88 %** | v6c ln2 D=250k xor=60 | ✅ MATCH |
-| [`test_compare/text_repeated.txt`](test_compare/text_repeated.txt) | 8 600 | **8 039** | **+6.52 %** | v6c π D=125k add=162 | ✅ MATCH |
-| [`test_compare/low_entropy.bin`](test_compare/low_entropy.bin) | 102 400 | **101 837** | **+0.55 %** | v6c √2 D=250k add=8 near=D | ✅ MATCH |
+| [`test_compare/long_repeat.bin`](test_compare/long_repeat.bin) | 20 000 | **156** | **+99.22 %** | v6d 2π D=250k add=45 | ✅ MATCH |
+| [`test_compare/text_utf8.txt`](test_compare/text_utf8.txt) | 12 000 | **7 415** | **+38.21 %** | v6d ln2 D=125k add=43 | ✅ MATCH |
+| [`test_compare/text_repeated.txt`](test_compare/text_repeated.txt) | 8 600 | **6 198** | **+27.93 %** | v6d π D=125k add=162 | ✅ MATCH |
+| [`test_compare/low_entropy.bin`](test_compare/low_entropy.bin) | 102 400 | **96 045** | **+6.21 %** | v6d √2 D=250k xor=16 | ✅ MATCH |
 | [`test_compare/random.bin`](test_compare/random.bin) | 8 000 | 8 056 | −0.70 % | v6b π D=125k xor=64 | ✅ MATCH |
+
+Почему v6d дал такой скачок: позиции ссылок почти всегда **одна и та же** (у `long_repeat`
+4 999 ссылок указывают на одну позицию π, у `text_utf8` — 2 уникальные, у `text_repeated` — 3).
+v6d хранит таблицу уникальных позиций + индекс (0 бит при одной позиции), а не 18 бит на ссылку.
 
 Ранее (v6, hex-словарь) было +1.82 % / −0.19 % / −0.19 % / −0.84 % / −1.63 % —
 байтовый словарь дал −1 бит на ссылку, XOR-режим и авто-D добавили остальное
