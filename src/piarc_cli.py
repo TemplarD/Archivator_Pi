@@ -22,6 +22,7 @@ from utils.piarc_v6 import encode, decode, MAGIC  # noqa: E402
 from utils.piarc_v6b import (encode as encode_b, decode as decode_b,  # noqa: E402
                              MAGIC as MAGIC_B)
 from utils.piarc_v6c import MAGIC as MAGIC_C  # noqa: E402
+from utils.piarc_v6d import MAGIC as MAGIC_D  # noqa: E402
 from utils.piarc_v6b_auto import auto_encode  # noqa: E402
 from utils.piarc_auto import compress_best, decompress_best  # noqa: E402
 
@@ -78,7 +79,18 @@ def cmd_decompress(a):
     blob = Path(a.file).read_bytes()
     out = Path(a.output) if a.output else Path(
         a.file[:-6] if a.file.endswith(".piarc") else a.file + ".out")
-    if blob.startswith(MAGIC_B):
+    if blob.startswith(MAGIC_D) or blob.startswith(MAGIC_C):
+        from utils.piarc_consts import NAMES
+        if blob.startswith(MAGIC_D):
+            from utils.piarc_v6d import peek_header
+        else:
+            from utils.piarc_v6c import peek_header
+        h = peek_header(blob)
+        pi = None
+        if h["const_id"] == 0:
+            pi = bytes.fromhex(ensure_pi_hex(2 * h["D"])[:2 * h["D"]])
+        data = decompress_best(blob, pi)
+    elif blob.startswith(MAGIC_B):
         pos = len(MAGIC_B)
         D, pos = _varint(blob, pos)
         pi = bytes.fromhex(ensure_pi_hex(2 * D)[:2 * D])
@@ -119,6 +131,18 @@ def cmd_info(a):
               f"tf={rev.get(tf_kind, tf_kind)}={tf_param}, файл={len(blob):,} Б")
         print(f"  π-gain = {len(blob)-orig_len:+d} Б "
               f"({100*(len(blob)-orig_len)/max(orig_len,1):+.2f} %)")
+        return
+    if blob.startswith(MAGIC_D):
+        from utils.piarc_v6d import peek_header
+        from utils.piarc_consts import NAMES
+        h = peek_header(blob)
+        cname = NAMES[h["const_id"]] if h["const_id"] < len(NAMES) else "?"
+        print(f"PIARC v6d: const={cname} D={h['D']:,} Б, near={h['near']:,}, "
+              f"ссылок={h['n_refs']:,}, orig={h['orig_len']:,}, "
+              f"tf={h['tf_kind']}/{h['tf_param']}, "
+              f"dedup={h['dedup']} uniq={h['n_uniq']}, файл={len(blob):,} Б")
+        print(f"  π-gain = {len(blob)-h['orig_len']:+d} Б "
+              f"({100*(len(blob)-h['orig_len'])/max(h['orig_len'],1):+.2f} %)")
         return
     if blob.startswith(MAGIC_B):
         p = len(MAGIC_B)

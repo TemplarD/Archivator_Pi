@@ -24,7 +24,18 @@ MAGIC_C = v6c.MAGIC
 D_OPTS = (125_000, 250_000)
 
 
-def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
+def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False,
+                  parallel: bool | None = None):
+    """Лучший архив: по умолчанию — параллельный полный скан (v6d + биграммы)."""
+    if parallel is None:
+        import os
+        parallel = (not fast) and (os.cpu_count() or 1) >= 4
+    if parallel:
+        try:
+            from .piarc_parallel import compress_best as _par_best
+            return _par_best(data, pi_bytes)
+        except Exception:                    # noqa: BLE001 — падаем в послед. путь
+            pass
     best = None
 
     # --- baseline: v6b (байтовый словарь π + XOR-ключи)
@@ -37,41 +48,41 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False):
                 best = (blob, {"fmt": "v6b", "const": "pi", "D": D,
                                "xor_keys": keys})
 
-    cache: dict[tuple[int, int], tuple[bytes, tuple]] = {}
+    cache: dict[tuple[int, int, int], tuple[bytes, tuple]] = {}
 
-    def get(name: str, ci: int, D: int):
-        key = (ci, D)
+    def get(name: str, ci: int, D: int, k: int = 3):
+        key = (ci, D, k)
         if key not in cache:
             buf = pi_bytes[:D] if (name == "pi" and len(pi_bytes) >= D) \
                 else get_constant(name, D)
             buf = buf[:D]
-            idx = fastidx.build_index(buf) if fastidx else v6c.index3(buf)
+            idx = fastidx.build_index(buf, k) if fastidx else v6c.index3(buf)
             cache[key] = (buf, idx)
         return cache[key]
 
     def cand(ci: int, name: str, D: int, near: int, kind: str, prm: int):
-        buf, idx = get(name, ci, D)
+        buf, _idx3 = get(name, ci, D, 3)
         if len(buf) < D:
             return None
         d = v6c.transform(data, v6c.TF_KINDS[kind], prm)
-        if fastidx:
-            refs = fastidx.find_refs_np(d, buf, idx, near)
-        else:
-            refs = v6c.find_refs(d, [buf], [idx], near=near)
-        blob = v6c.encode_refs(d, [buf], refs, near=near,
-                               tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
-                               const_id=ci)
-        fmt = "v6c"
-        try:
-            b2 = v6d.encode_refs(d, [buf], refs, near=near,
-                                 tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
-                                 const_id=ci)
-            if len(b2) < len(blob):
-                blob, fmt = b2, "v6d"
-        except Exception:                       # noqa: BLE001 — v6d необязателен
-            pass
-        return blob, {"fmt": fmt, "const": name, "D": D, "near": near,
-                      "tf": f"{kind}={prm}"}
+        best_blob, best_fmt = None, "v6c"
+        for k, rcost, mc in ((3, None, 24), (2, 11.0, 4)):
+            if fastidx:
+                refs = fastidx.find_refs_np(d, buf, get(name, ci, D, k)[1], near,
+                                            ref_cost=rcost, k=k, max_cands=mc)
+            else:
+                refs = v6c.find_refs(d, [buf], [get(name, ci, D, k)[1]], near=near)
+            for blob, fmt in (
+                    (v6c.encode_refs(d, [buf], refs, near=near,
+                                     tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
+                                     const_id=ci), "v6c"),
+                    (v6d.encode_refs(d, [buf], refs, near=near,
+                                     tf_kind=v6c.TF_KINDS[kind], tf_param=prm,
+                                     const_id=ci), "v6d")):
+                if best_blob is None or len(blob) < len(best_blob):
+                    best_blob, best_fmt = blob, fmt
+        return best_blob, {"fmt": best_fmt, "const": name, "D": D, "near": near,
+                           "tf": f"{kind}={prm}"}
 
     names = available()
     step1 = 16 if fast else 8
