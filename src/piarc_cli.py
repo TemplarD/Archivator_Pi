@@ -58,7 +58,10 @@ def ensure_pi_hex(n: int) -> str:
 
 def cmd_compress(a):
     data = Path(a.file).read_bytes()
-    pi_hex = ensure_pi_hex(max(a.pi_len, 2_000_000, 2 * getattr(a, "deep", 0)))
+    want_hex = max(a.pi_len, 2_000_000, 2 * getattr(a, "deep", 0))
+    if not getattr(a, "deep", 0):
+        want_hex = max(want_hex, 8_000_000)     # хватает на глубокий D=4 МБ (авто-ниша)
+    pi_hex = ensure_pi_hex(want_hex)
     out = Path(a.output) if a.output else Path(a.file + ".piarc")
     if a.mode == "hex":
         pi = pi_hex[:a.pi_len]
@@ -74,6 +77,18 @@ def cmd_compress(a):
         else:
             blob, info = compress_best_with_codecs(data, pi_bytes,
                                                    fast=len(data) > 50_000)
+            # если классика победила — пробуем глубокий π-словарь (ниша «данные из π»)
+            deep_auto = 4_000_000
+            if (info.get("wrapper") or info.get("fmt")) != "pi" \
+                    and len(pi_bytes) >= deep_auto:
+                try:
+                    from utils.piarc_parallel import compress_best as _par
+                    b2, i2 = _par(data, pi_bytes[:deep_auto],
+                                  d_opts=(250_000, deep_auto), names=("pi",))
+                    if len(b2) < len(blob):
+                        blob, info = b2, i2
+                except Exception:                        # noqa: BLE001
+                    pass
         info["mode"] = info["fmt"]
     out.write_bytes(blob)
     ratio = len(blob) / len(data) if data else 0
