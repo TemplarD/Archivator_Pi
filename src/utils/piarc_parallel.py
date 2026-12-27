@@ -59,8 +59,14 @@ def _worker(job):
 
 
 def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
-                  kinds=KINDS, d_opts=D_OPTS, names=None):
-    """Полный скан всех констант × D × тиров × трансформаций × параметров."""
+                  kinds=KINDS, d_opts=D_OPTS, names=None,
+                  prune_k: int = 0, prune_threshold: int = 512):
+    """Полный скан всех констант × D × тиров × трансформаций × параметров.
+
+    prune_k > 0 — сначала пробуем только top-k конфигов от нейросети-проводника
+    (src/ml/guide.py); если архив получился больше prune_threshold — фолбэк на полный скан
+    (правило консилиума №4: проводник никогда не ухудшает результат).
+    """
     names = tuple(names) if names else NAMES
     dicts = {}
     for name in names:
@@ -73,12 +79,29 @@ def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
     idxs = {(name, D, k): fastidx.build_index(buf, k)
             for (name, D), buf in dicts.items() for k in (3, 2)}
 
-    jobs = [(ci, name, D, near, kind, prm)
-            for ci, name in enumerate(names)
-            for D in d_opts
-            for near in (D, D // 8)
-            for kind in kinds
-            for prm in range(256)]
+    cfgs = None
+    if prune_k:
+        try:
+            from ml.guide import Guide            # src/ml/guide.py (torch опционален)
+            cands = Guide().predict(data, k=prune_k)
+            if cands:
+                cfgs = [c for c in cands if c[0] in kinds]
+        except Exception:                          # noqa: BLE001
+            cfgs = None
+
+    if cfgs:
+        jobs = [(ci, name, D, near, kind, prm)
+                for ci, name in enumerate(names)
+                for D in d_opts
+                for near in (D, D // 8)
+                for kind, prm in cfgs]
+    else:
+        jobs = [(ci, name, D, near, kind, prm)
+                for ci, name in enumerate(names)
+                for D in d_opts
+                for near in (D, D // 8)
+                for kind in kinds
+                for prm in range(256)]
 
     _CTX.clear()
     _CTX.update(data=data, dicts=dicts, idxs=idxs)
@@ -117,6 +140,11 @@ def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
                     info = {"fmt": fmt, "const": name, "D": D, "near": near,
                             "tf": f"{kind}={prm}", "k": k,
                             "parallel": True, "jobs": len(jobs)}
+    if cfgs and len(blob) > prune_threshold:
+        # правило консилиума №4: промах проводника → честный полный скан
+        return compress_best(data, pi_bytes, workers=workers, kinds=kinds,
+                             d_opts=d_opts, names=names, prune_k=0)
+
     # baseline v6b (байтовый словарь π + XOR-ключи) — иногда лучше (random.bin)
     from . import piarc_v6b as v6b
     for D in (125_000, 250_000):
