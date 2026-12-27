@@ -24,7 +24,9 @@ from utils.piarc_v6b import (encode as encode_b, decode as decode_b,  # noqa: E4
 from utils.piarc_v6c import MAGIC as MAGIC_C  # noqa: E402
 from utils.piarc_v6d import MAGIC as MAGIC_D  # noqa: E402
 from utils.piarc_v6b_auto import auto_encode  # noqa: E402
-from utils.piarc_auto import compress_best, decompress_best  # noqa: E402
+from utils.piarc_auto import (compress_best, decompress_best,  # noqa: E402
+                               compress_best_with_codecs, decompress_any,
+                               MAGIC_X)
 
 PI_DIR = ROOT / "data" / "pi_storage"
 
@@ -64,7 +66,7 @@ def cmd_compress(a):
         info = {"mode": "v6-hex", "D_bytes": len(pi) // 2, "xor_keys": 0}
     else:
         pi_bytes = bytes.fromhex(pi_hex)
-        blob, info = compress_best(data, pi_bytes, fast=len(data) > 50_000)
+        blob, info = compress_best_with_codecs(data, pi_bytes, fast=len(data) > 50_000)
         info["mode"] = info["fmt"]
     out.write_bytes(blob)
     ratio = len(blob) / len(data) if data else 0
@@ -79,6 +81,11 @@ def cmd_decompress(a):
     blob = Path(a.file).read_bytes()
     out = Path(a.output) if a.output else Path(
         a.file[:-6] if a.file.endswith(".piarc") else a.file + ".out")
+    if blob.startswith(MAGIC_X):
+        data = decompress_any(blob)
+        out.write_bytes(data)
+        print(f"{a.file} → {out}  ({len(data)} байт, обёртка PIARX)")
+        return
     if blob.startswith(MAGIC_D) or blob.startswith(MAGIC_C):
         from utils.piarc_consts import NAMES
         if blob.startswith(MAGIC_D):

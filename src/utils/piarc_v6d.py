@@ -70,7 +70,7 @@ def encode_refs(data: bytes, dicts, refs, near: int, tf_kind: int = 0,
 
     # --- LZ-вариант меты: поток троек (gap, len, idx) сжимается мини-LZ
     lz = None
-    if use_dedup and len(refs) >= 16:
+    if use_dedup and len(refs) >= 16 and n_uniq <= 256:
         st = bytearray()
         prev2 = 0
         ok = True

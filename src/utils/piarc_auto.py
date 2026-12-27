@@ -143,6 +143,52 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False,
     return best
 
 
+MAGIC_X = b"PIARX\x00"          # обёртка: 1 байт кодека + payload
+
+
+def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
+                              fast: bool = False, parallel: bool | None = None):
+    """min(π-архив, brotli-11, zstd-19) в обёртке PIARX — чтобы никогда не быть хуже."""
+    blob, info = compress_best(data, pi_bytes, fast=fast, parallel=parallel)
+    best = (blob, 0, info)
+    try:
+        import brotli
+        b = brotli.compress(data, quality=11)
+        if len(b) < len(best[0]):
+            best = (b, 1, {"fmt": "brotli-11"})
+    except Exception:                        # noqa: BLE001
+        pass
+    try:
+        import zstandard as zstd
+        z = zstd.ZstdCompressor(level=19).compress(data)
+        if len(z) < len(best[0]):
+            best = (z, 2, {"fmt": "zstd-19"})
+    except Exception:                        # noqa: BLE001
+        pass
+    payload, codec, info = best
+    out = MAGIC_X + bytes((codec,)) + payload
+    info = dict(info)
+    info["wrapper"] = {0: "pi", 1: "brotli", 2: "zstd"}[codec]
+    return out, info
+
+
+def decompress_any(blob: bytes, pi_bytes: bytes | None = None) -> bytes:
+    """Распаковка и π-архивов (v6/v6b/v6c/v6d), и обёртки PIARX."""
+    if blob.startswith(MAGIC_X):
+        codec = blob[len(MAGIC_X)]
+        payload = blob[len(MAGIC_X) + 1:]
+        if codec == 0:
+            return decompress_best(payload, pi_bytes)
+        if codec == 1:
+            import brotli
+            return brotli.decompress(payload)
+        if codec == 2:
+            import zstandard as zstd
+            return zstd.ZstdDecompressor().decompress(payload)
+        raise ValueError(f"неизвестный кодек {codec}")
+    return decompress_best(blob, pi_bytes)
+
+
 def decompress_best(blob: bytes, pi_bytes: bytes | None = None) -> bytes:
     if blob.startswith(v6d.MAGIC):
         h = v6d.peek_header(blob)
