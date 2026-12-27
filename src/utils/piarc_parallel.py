@@ -111,16 +111,19 @@ def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
     with ctx.Pool(n_w) as pool:
         sizes = pool.map(_worker, jobs, chunksize=32)
     best_i = min(range(len(sizes)), key=lambda i: sizes[i][0])
-    order = sorted(range(len(sizes)), key=lambda i: sizes[i][0])[ :8]
+    order = sorted(range(len(sizes)), key=lambda i: sizes[i][0])[:16]
 
-    # финальное кодирование топ-3 кандидатов с обоими вариантами (k=3 и биграммы k=2)
+    # финальное кодирование топ-16 кандидатов с обоими вариантами (k=3 и биграммы k=2):
+    # ранжирование по k=3 теряло лучший биграммный конфиг (Консилиум №6, text_utf8 439→235 Б)
     best_size = 1 << 30
     blob, info = b"", {}
-    for ji in order:
+    for rank, ji in enumerate(order):
         ci, name, D, near, kind, prm = jobs[ji]
         buf = dicts[(name, D)]
         d = v6c.transform(data, v6c.TF_KINDS[kind], prm)
         for k, rcost, mc in VARIANTS:
+            if k == 2 and len(data) > 50_000 and rank >= 4:
+                continue        # на больших файлах биграммы дороги — только для топа
             idx = idxs[(name, D, k)]
             if fastidx is not None:
                 refs = fastidx.find_refs_np(d, buf, idx, near, ref_cost=rcost, k=k,
