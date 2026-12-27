@@ -59,9 +59,9 @@ def _worker(job):
 
 
 def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
-                  kinds=KINDS, d_opts=D_OPTS):
+                  kinds=KINDS, d_opts=D_OPTS, names=None):
     """Полный скан всех констант × D × тиров × трансформаций × параметров."""
-    names = NAMES
+    names = tuple(names) if names else NAMES
     dicts = {}
     for name in names:
         for D in d_opts:

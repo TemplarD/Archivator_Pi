@@ -58,7 +58,7 @@ def ensure_pi_hex(n: int) -> str:
 
 def cmd_compress(a):
     data = Path(a.file).read_bytes()
-    pi_hex = ensure_pi_hex(max(a.pi_len, 2_000_000))
+    pi_hex = ensure_pi_hex(max(a.pi_len, 2_000_000, 2 * getattr(a, "deep", 0)))
     out = Path(a.output) if a.output else Path(a.file + ".piarc")
     if a.mode == "hex":
         pi = pi_hex[:a.pi_len]
@@ -66,7 +66,14 @@ def cmd_compress(a):
         info = {"mode": "v6-hex", "D_bytes": len(pi) // 2, "xor_keys": 0}
     else:
         pi_bytes = bytes.fromhex(pi_hex)
-        blob, info = compress_best_with_codecs(data, pi_bytes, fast=len(data) > 50_000)
+        if getattr(a, "deep", 0):
+            from utils.piarc_parallel import compress_best as _par
+            deep = int(a.deep)
+            blob, info = _par(data, pi_bytes[:deep],
+                              d_opts=(125_000, 250_000, deep), names=("pi",))
+        else:
+            blob, info = compress_best_with_codecs(data, pi_bytes,
+                                                   fast=len(data) > 50_000)
         info["mode"] = info["fmt"]
     out.write_bytes(blob)
     ratio = len(blob) / len(data) if data else 0
@@ -212,7 +219,9 @@ def main(argv=None):
     c.add_argument("--mode", choices=("auto", "hex"), default="auto",
                    help="auto = байтовый словарь v6b + подбор D и XOR-ключа; hex = v6")
     c.add_argument("--xor-keys", type=int, default=64,
-                   help="сколько XOR-ключей перебрать в режиме auto (default 64)")
+                   help="сколько XOR-ключей перебрать (v6b)")
+    c.add_argument("--deep", type=int, default=0,
+                   help="глубина π-словаря в байтах (например 4000000) — для данных «из π»")
     c.set_defaults(func=cmd_compress)
 
     d = sub.add_parser("decompress", help="распаковать")
