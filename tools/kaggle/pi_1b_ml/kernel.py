@@ -22,8 +22,10 @@ except ImportError:
     subprocess.check_call(["pip", "install", "-q", "gmpy2"])
     import gmpy2
 
-N_HEX = 1_000_000_000           # 1 млрд hex-цифр π = 500 МБ байт
-DS = [1_000_000, 10_000_000, 100_000_000, 1_000_000_000]
+N_HEX = 400_000_000           # 400 млн hex-цифр π = 200 МБ байт
+# ВАЖНО: 1e9 цифр = 4.01e9 бит точности — выше предела gmpy2/mpfr (~2^31 бит),
+# const_pi() возвращает Infinity → OverflowError. 400M (1.6e9 бит) проходит.
+DS = [1_000_000, 10_000_000, 100_000_000, 400_000_000]
 KINDS = ("xor", "add")
 PRMS = list(range(0, 256, 16))
 CFGS = [(k, p) for k in KINDS for p in PRMS]
