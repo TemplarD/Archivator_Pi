@@ -46,18 +46,39 @@ def _model(n_out: int):
 
 
 class Guide:
-    """Проводник: признаки → вероятности конфигов."""
+    """Проводник: признаки → вероятности конфигов.
 
-    def __init__(self, cfgs=None, weights: Path | None = WEIGHTS):
+    weights=None → автоматически берём 128-классовую модель (const, kind, prm),
+    если рядом лежат guide128.pt и guide128_cfgs.json; иначе — старую guide.pt.
+    """
+
+    def __init__(self, cfgs=None, weights=None):
+        self.cfgs = None
+        cand = []
+        if cfgs is not None:
+            cand = [(list(cfgs), WEIGHTS)]
+        else:
+            cand = [(None, ML_DIR / "guide128.pt"), (None, WEIGHTS)]
+        for cf, wt in cand:
+            try:
+                if cf is None:
+                    cj = ML_DIR / "guide128_cfgs.json"
+                    if wt.name == "guide128.pt" and cj.exists():
+                        cf = [tuple(x) for x in json.loads(
+                            cj.read_text(encoding="utf-8"))["cfgs"]]
+                    else:
+                        cf = list(DEFAULT_CFGS)
+                if not Path(wt).exists() or torch is None:
+                    continue
+                m = _model(len(cf))
+                m.load_state_dict(torch.load(wt, map_location="cpu"))
+                m.eval()
+                self.cfgs, self.model = list(cf), m
+                return
+            except Exception:                    # noqa: BLE001
+                continue
         self.cfgs = list(cfgs or DEFAULT_CFGS)
         self.model = None
-        if torch is not None and weights and Path(weights).exists():
-            try:
-                self.model = _model(len(self.cfgs))
-                self.model.load_state_dict(torch.load(weights, map_location="cpu"))
-                self.model.eval()
-            except Exception:                        # noqa: BLE001
-                self.model = None
 
     # ---------------------------------------------------------------- обучение
     def train(self, samples, epochs: int = 60, lr: float = 3e-3, batch: int = 32):

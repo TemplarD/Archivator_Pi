@@ -62,6 +62,15 @@ def main():
                if i in [idx_of[(a[0], a[1], a[2])] for a in (g.predict(d, 5) or [])])
     print(f"top-1 train = {100*acc:.1f} %   top-5 holdout = {100*top5/max(len(hold),1):.1f} %")
     print(f"  (random: top-1 {100/len(CFGS):.1f} %, top-5 {500/len(CFGS):.1f} %)")
+    # сохраняем веса: их подхватит Guide(weights=...) и прунер piarc_parallel
+    from ml.guide import ML_DIR
+    ML_DIR.mkdir(parents=True, exist_ok=True)
+    wp = ML_DIR / f"guide128.pt"
+    saved = g.save(wp)
+    print(f"веса: {wp} ({'сохранено' if saved else 'НЕ сохранено'}), классов={len(CFGS)}")
+    with open(ML_DIR / "guide128_cfgs.json", "w", encoding="utf-8") as f:
+        import json
+        json.dump({"cfgs": CFGS, "d": D}, f)
 
 
 if __name__ == "__main__":

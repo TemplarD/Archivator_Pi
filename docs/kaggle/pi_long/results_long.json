@@ -1,7 +1,7 @@
 {
   "n_hex": 100000000,
-  "gen_sec": 387.6,
-  "index_sec": 45.0,
+  "gen_sec": 397.9,
+  "index_sec": 35.9,
   "cases": {
     "random_hex_4k": {
       "max_match_hex": 0,
@@ -9,7 +9,7 @@
       "sec": 0.0
     },
     "pi_slice_4k": {
-      "max_match_hex": 0,
+      "max_match_hex": 4096,
       "of_len": 4096,
       "sec": 0.0
     },
@@ -19,5 +19,5 @@
     },
     "gen_10M_sec": 0.1
   },
-  "total_sec": 432.6
+  "total_sec": 433.9
 }
