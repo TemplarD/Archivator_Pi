@@ -25,7 +25,7 @@ D_OPTS = (125_000, 250_000)
 
 
 def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False,
-                  parallel: bool | None = None):
+                  parallel: bool | None = None, prune_k: int = 0):
     """Лучший архив: по умолчанию — параллельный полный скан (v6d + биграммы)."""
     if parallel is None:
         import os
@@ -33,7 +33,7 @@ def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False,
     if parallel:
         try:
             from .piarc_parallel import compress_best as _par_best
-            return _par_best(data, pi_bytes)
+            return _par_best(data, pi_bytes, prune_k=prune_k)
         except Exception:                    # noqa: BLE001 — падаем в послед. путь
             pass
     best = None
@@ -147,9 +147,11 @@ MAGIC_X = b"PIARX\x00"          # обёртка: 1 байт кодека + payl
 
 
 def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
-                              fast: bool = False, parallel: bool | None = None):
+                              fast: bool = False, parallel: bool | None = None,
+                              prune_k: int = 0):
     """min(π-архив, brotli-11, zstd-19) в обёртке PIARX — чтобы никогда не быть хуже."""
-    blob, info = compress_best(data, pi_bytes, fast=fast, parallel=parallel)
+    blob, info = compress_best(data, pi_bytes, fast=fast, parallel=parallel,
+                               prune_k=prune_k)
     best = (blob, 0, info)
     try:
         import brotli

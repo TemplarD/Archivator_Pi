@@ -101,7 +101,8 @@ def cmd_compress(a):
                               d_opts=(125_000, 250_000, deep), names=("pi",))
         else:
             blob, info = compress_best_with_codecs(data, pi_bytes,
-                                                   fast=len(data) > 50_000)
+                                                   fast=len(data) > 50_000,
+                                                   prune_k=int(getattr(a, "prune_k", 0)))
             # если классика победила — пробуем глубокий π-словарь (ниша «данные из π»)
             for deep_auto in (4_000_000, 50_000_000):
                 if len(pi_bytes) < deep_auto:
@@ -116,6 +117,15 @@ def cmd_compress(a):
                 except Exception:                        # noqa: BLE001
                     pass
         info["mode"] = info["fmt"]
+        # --- дообучение: записываем пример (данные → лучший конфиг) в датасет
+        try:
+            tf = str(info.get("tf", ""))
+            if "=" in tf:
+                kind, prm = tf.split("=", 1)
+                from ml.guide import add_sample
+                add_sample(data, kind, int(prm))
+        except Exception:                        # noqa: BLE001
+            pass
     out.write_bytes(blob)
     ratio = len(blob) / len(data) if data else 0
     print(f"{a.file} → {out}")
@@ -267,6 +277,8 @@ def main(argv=None):
                    help="начало окна словаря (байты π)")
     c.add_argument("--to", dest="win_to", type=int, default=0,
                    help="конец окна словаря; вместе с --from ищет только внутри окна")
+    c.add_argument("--prune", dest="prune_k", type=int, default=0,
+                   help="сузить перебор до top-K конфигов нейросети-проводника (0 = выкл.)")
     c.set_defaults(func=cmd_compress)
 
     d = sub.add_parser("decompress", help="распаковать")
