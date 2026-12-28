@@ -21,7 +21,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from utils.piarc_v6 import encode, decode, MAGIC  # noqa: E402
 from utils.piarc_v6b import MAGIC as MAGIC_B  # noqa: E402
 from utils.piarc_v6c import MAGIC as MAGIC_C, peek_header  # noqa: E402
-from utils.piarc_auto import compress_best, decompress_best  # noqa: E402
+from utils.piarc_auto import (compress_best, decompress_best,  # noqa: E402
+                              compress_best_with_codecs, decompress_any,
+                              MAGIC_X)
 
 PI_DIR = ROOT / "data" / "pi_storage"
 _DONE = object()
@@ -156,10 +158,11 @@ class App(tk.Tk):
             if len(pi_hex) % 2:
                 pi_hex = pi_hex[:-1]
             pi_bytes = bytes.fromhex(pi_hex)
-            blob, info = compress_best(data, pi_bytes, fast=len(data) > 50_000)
+            blob, info = compress_best_with_codecs(data, pi_bytes,
+                                                   fast=len(data) > 50_000)
             out = Path(path + ".piarc")
             out.write_bytes(blob)
-            back = decompress_best(blob, pi_bytes)
+            back = decompress_any(blob, pi_bytes)
             self.msg(f"{path} → {out}")
             self.msg(f"  orig={len(data):,}  архив={len(blob):,}  "
                      f"π-gain={len(blob)-len(data):+,}  ratio={len(blob)/max(len(data),1):.4f}")
@@ -177,6 +180,12 @@ class App(tk.Tk):
         def job():
             blob = Path(path).read_bytes()
             pi_bytes = None
+            if blob.startswith(MAGIC_X):
+                out0 = Path(path[:-6] if path.endswith(".piarc") else path + ".out")
+                data0 = decompress_any(blob, None)
+                out0.write_bytes(data0)
+                self.msg(f"{path} → {out0}  ({len(data0):,} байт, обёртка PIARX)")
+                return
             if blob.startswith(MAGIC_C):
                 h = peek_header(blob)
                 if h["const_id"] == 0:
