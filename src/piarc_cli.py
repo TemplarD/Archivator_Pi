@@ -120,6 +120,8 @@ def cmd_compress(a):
         # --- дообучение: записываем пример (данные → лучший конфиг) в датасет
         try:
             tf = str(info.get("tf", ""))
+            if "=" not in tf and getattr(a, "collect", False):
+                tf = str((info.get("pi_info") or {}).get("tf", ""))
             if "=" in tf:
                 kind, prm = tf.split("=", 1)
                 from ml.guide import add_sample
@@ -279,6 +281,8 @@ def main(argv=None):
                    help="конец окна словаря; вместе с --from ищет только внутри окна")
     c.add_argument("--prune", dest="prune_k", type=int, default=0,
                    help="сузить перебор до top-K конфигов нейросети-проводника (0 = выкл.)")
+    c.add_argument("--collect", dest="collect", action="store_true",
+                   help="писать пример (данные→лучший конфиг) в датасет даже если π проиграл")
     c.set_defaults(func=cmd_compress)
 
     d = sub.add_parser("decompress", help="распаковать")

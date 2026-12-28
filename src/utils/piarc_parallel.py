@@ -80,18 +80,27 @@ def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
             for (name, D), buf in dicts.items() for k in (3, 2)}
 
     cfgs = None
+    job_names = names
     if prune_k:
         try:
             from ml.guide import Guide            # src/ml/guide.py (torch опционален)
             cands = Guide().predict(data, k=prune_k)
             if cands:
-                cfgs = [c for c in cands if c[0] in kinds]
+                if len(cands[0]) == 3:            # классы (const, kind, prm)
+                    job_names = tuple(dict.fromkeys(
+                        c[0] for c in cands if c[0] in names))
+                    cfgs = [(c[1], c[2]) for c in cands
+                            if c[1] in kinds and c[0] in names]
+                else:                             # классы (kind, prm)
+                    cfgs = [c for c in cands if c[0] in kinds]
+                if not cfgs:
+                    job_names, cfgs = names, None
         except Exception:                          # noqa: BLE001
             cfgs = None
 
     if cfgs:
-        jobs = [(ci, name, D, near, kind, prm)
-                for ci, name in enumerate(names)
+        jobs = [(names.index(name), name, D, near, kind, prm)
+                for name in job_names
                 for D in d_opts
                 for near in (D, D // 8)
                 for kind, prm in cfgs]

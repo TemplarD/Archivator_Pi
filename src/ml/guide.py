@@ -104,13 +104,12 @@ class Guide:
 
 # ---------------------------------------------------------------- датасет (дообучение)
 def add_sample(data: bytes, kind: str, prm: int, cfgs=None):
-    """Записать пример (признаки + лучший конфиг) для будущего дообучения."""
-    from . import __name__ as _pkg  # noqa: F401  (просто чтобы не путать импорт)
+    """Записать пример (признаки + лучший конфиг) для будущего дообучения.
+
+    Конфиг сохраняется как есть (kind, prm) — даже если его нет в текущем наборе классов:
+    датасет шире модели, при переучивании набор классов можно расширять.
+    """
     cfgs = list(cfgs or DEFAULT_CFGS)
-    try:
-        idx = cfgs.index((kind, prm))
-    except ValueError:
-        return False
     ML_DIR.mkdir(parents=True, exist_ok=True)
     with open(DATASET, "a", encoding="utf-8") as f:
         f.write(json.dumps({"hist": [round(float(x), 6) for x in features(data)],

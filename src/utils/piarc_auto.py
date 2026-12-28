@@ -152,6 +152,7 @@ def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
     """min(π-архив, brotli-11, zstd-19) в обёртке PIARX — чтобы никогда не быть хуже."""
     blob, info = compress_best(data, pi_bytes, fast=fast, parallel=parallel,
                                prune_k=prune_k)
+    pi_info = dict(info)                     # конфиг π-пути до сравнения с классикой
     best = (blob, 0, info)
     try:
         import brotli
@@ -171,6 +172,8 @@ def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
     out = MAGIC_X + bytes((codec,)) + payload
     info = dict(info)
     info["wrapper"] = {0: "pi", 1: "brotli", 2: "zstd"}[codec]
+    if codec != 0:
+        info["pi_info"] = pi_info          # конфиг π-пути (для --collect / обучения)
     return out, info
 
 
