@@ -28,7 +28,7 @@ MAGIC = b"PIAR6C\x00"
 FRAMING_BITS = 4
 MAX_MATCH = 64
 
-TF_KINDS = {"none": 0, "xor": 1, "add": 2, "rot": 3}
+TF_KINDS = {"none": 0, "xor": 1, "add": 2, "rot": 3, "mul": 4}
 
 
 # ------------------------------------------------------------------ биты
@@ -118,9 +118,28 @@ def _tf_table(kind: int, param: int) -> bytes:
     return tab
 
 
+def _mul(data: bytes, m: int) -> bytes:
+    """Умножение блока как числа (big-endian u64) на нечётное m по модулю 2^64.
+
+    Биекция: нечётное m имеет обратный элемент mod 2^64, поэтому трансформация обратима.
+    Хвост (< 8 байт) не трогаем — декодер знает длину файла.
+    """
+    import numpy as np
+
+    m &= 0xFFFFFFFFFFFFFFFF
+    n = (len(data) // 8) * 8
+    if n == 0 or m == 1:
+        return data
+    a = np.frombuffer(data[:n], dtype=">u8")
+    b = (a * np.uint64(m)).astype(">u8").tobytes()
+    return b + data[n:]
+
+
 def transform(data: bytes, kind: int, param: int) -> bytes:
     if kind == 0:
         return data
+    if kind == 4:
+        return _mul(data, param)
     if kind not in (1, 2, 3):
         raise ValueError(kind)
     return data.translate(_tf_table(kind, param))
@@ -136,6 +155,11 @@ def inverse_transform(data: bytes, kind: int, param: int) -> bytes:
     if kind == 3:
         r = param & 7
         return data.translate(_tf_table(3, (8 - r) & 7))
+    if kind == 4:                       # mul: обратный = умножение на обратный элемент
+        m = param & 0xFFFFFFFFFFFFFFFF
+        if m % 2 == 0:
+            raise ValueError("mul: параметр должен быть нечётным")
+        return _mul(data, pow(m, -1, 1 << 64))
     raise ValueError(kind)
 
 

@@ -23,7 +23,7 @@ except Exception:                                  # noqa: BLE001
     fastidx = None
 
 D_OPTS = (125_000, 250_000)
-KINDS = ("xor", "add")                      # rot измерено бесполезным
+KINDS = ("xor", "add", "mul")      # mul: умножение блока (u64) на нечётное m mod 2^64                      # rot измерено бесполезным
 VARIANTS = ((3, None, 24), (2, 11.0, 4))    # (k, ref_cost, max_cands)
 _CTX: dict = {}
 
@@ -110,7 +110,7 @@ def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
                 for D in d_opts
                 for near in (D, D // 8)
                 for kind in kinds
-                for prm in range(256)]
+                for prm in (range(1, 256, 2) if kind == "mul" else range(256))]
 
     _CTX.clear()
     _CTX.update(data=data, dicts=dicts, idxs=idxs)
