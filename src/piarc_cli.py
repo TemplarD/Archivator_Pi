@@ -108,8 +108,11 @@ def cmd_compress(a):
             blob, info = compress_best_with_codecs(data, pi_bytes,
                                                    fast=len(data) > 50_000,
                                                    prune_k=pk)
-            # если классика победила — пробуем глубокий π-словарь (ниша «данные из π»)
-            for deep_auto in (4_000_000, 50_000_000):
+            # если классика победила — пробуем глубокий π-словарь (ниша «данные из π»).
+            # По умолчанию ВЫКЛЮЧЕНО: на 100-КБ файле это 5+ минут и без вывода (Консилиум №31);
+            # включается флагом --auto-deep или явным --deep N.
+            auto_deep = (4_000_000, 50_000_000) if getattr(a, "auto_deep", False) else ()
+            for deep_auto in auto_deep:
                 if len(pi_bytes) < deep_auto:
                     continue
                 try:
@@ -280,6 +283,8 @@ def main(argv=None):
                    help="сколько XOR-ключей перебрать (v6b)")
     c.add_argument("--deep", type=int, default=0,
                    help="глубина π-словаря в байтах (например 4000000) — для данных «из π»")
+    c.add_argument("--auto-deep", dest="auto_deep", action="store_true",
+                   help="разрешить автоматический глубокий скан (D=4M/50M) — медленно, минуты")
     c.add_argument("--from", dest="win_from", type=int, default=0,
                    help="начало окна словаря (байты π)")
     c.add_argument("--to", dest="win_to", type=int, default=0,

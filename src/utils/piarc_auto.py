@@ -26,6 +26,14 @@ D_OPTS = (125_000, 250_000)
 
 def compress_best(data: bytes, pi_bytes: bytes, fast: bool = False,
                   parallel: bool | None = None, prune_k: int = 0):
+    # Большие файлы (> 50 КБ) сразу отправляем в параллельный скан: стадийный поиск ниже
+    # на 100-КБ файле занимает минуты (Консилиум №31), а параллельный с --prune 8 — 39 с.
+    if len(data) > 50_000:
+        try:
+            from .piarc_parallel import compress_best as _par_best
+            return _par_best(data, pi_bytes, prune_k=prune_k)
+        except Exception:                        # noqa: BLE001
+            pass
     """Лучший архив: по умолчанию — параллельный полный скан (v6d + биграммы)."""
     if parallel is None:
         import os
