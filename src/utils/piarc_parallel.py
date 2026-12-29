@@ -60,7 +60,7 @@ def _worker(job):
 
 def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
                   kinds=KINDS, d_opts=D_OPTS, names=None,
-                  prune_k: int = 0, prune_threshold: int = 512):
+                  prune_k: int = 0, prune_threshold: int = 0):
     """Полный скан всех констант × D × тиров × трансформаций × параметров.
 
     prune_k > 0 — сначала пробуем только top-k конфигов от нейросети-проводника
@@ -152,10 +152,13 @@ def compress_best(data: bytes, pi_bytes: bytes, workers: int | None = None,
                     info = {"fmt": fmt, "const": name, "D": D, "near": near,
                             "tf": f"{kind}={prm}", "k": k,
                             "parallel": True, "jobs": len(jobs)}
-    if cfgs and len(blob) > prune_threshold:
-        # правило консилиума №4: промах проводника → честный полный скан
-        return compress_best(data, pi_bytes, workers=workers, kinds=kinds,
-                             d_opts=d_opts, names=names, prune_k=0)
+    if cfgs:
+        # правило консилиума №4: промах проводника → честный полный скан.
+        # prune_threshold=0 → относительный порог: 2 % файла (но не меньше 64 Б).
+        thr = prune_threshold if prune_threshold > 0 else max(64, len(data) // 50)
+        if len(blob) > thr:
+            return compress_best(data, pi_bytes, workers=workers, kinds=kinds,
+                                 d_opts=d_opts, names=names, prune_k=0)
 
     # baseline v6b (байтовый словарь π + XOR-ключи) — иногда лучше (random.bin)
     from . import piarc_v6b as v6b
