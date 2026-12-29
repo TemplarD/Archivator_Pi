@@ -100,9 +100,14 @@ def cmd_compress(a):
             blob, info = _par(data, pi_bytes[:deep],
                               d_opts=(125_000, 250_000, deep), names=("pi",))
         else:
+            # прунер по умолчанию для больших файлов (> 50 КБ): он и быстрее, и точнее
+            # (Консилиум №29: low_entropy 1 246 → 970 Б и ×3 по времени)
+            pk = int(getattr(a, "prune_k", 0))
+            if pk == 0 and len(data) > 50_000:
+                pk = 8
             blob, info = compress_best_with_codecs(data, pi_bytes,
                                                    fast=len(data) > 50_000,
-                                                   prune_k=int(getattr(a, "prune_k", 0)))
+                                                   prune_k=pk)
             # если классика победила — пробуем глубокий π-словарь (ниша «данные из π»)
             for deep_auto in (4_000_000, 50_000_000):
                 if len(pi_bytes) < deep_auto:
