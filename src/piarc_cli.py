@@ -105,9 +105,16 @@ def cmd_compress(a):
             pk = int(getattr(a, "prune_k", 0))
             if pk == 0 and len(data) > 50_000:
                 pk = 8
-            blob, info = compress_best_with_codecs(data, pi_bytes,
-                                                   fast=len(data) > 50_000,
-                                                   prune_k=pk)
+            if getattr(a, "best", False):
+                # отдельный режим «выбрать лучший»: наш π-формат vs brotli-11 vs zstd-19
+                blob, info = compress_best_with_codecs(data, pi_bytes,
+                                                       fast=len(data) > 50_000,
+                                                       prune_k=pk)
+            else:
+                # основной путь — только наш π-формат (v6d), без классических кодеков
+                blob, info = compress_best(data, pi_bytes,
+                                           fast=len(data) > 50_000,
+                                           prune_k=pk)
             # если классика победила — пробуем глубокий π-словарь (ниша «данные из π»).
             # По умолчанию ВЫКЛЮЧЕНО: на 100-КБ файле это 5+ минут и без вывода (Консилиум №31);
             # включается флагом --auto-deep или явным --deep N.
@@ -285,6 +292,9 @@ def main(argv=None):
                    help="глубина π-словаря в байтах (например 4000000) — для данных «из π»")
     c.add_argument("--auto-deep", dest="auto_deep", action="store_true",
                    help="разрешить автоматический глубокий скан (D=4M/50M) — медленно, минуты")
+    c.add_argument("--best", dest="best", action="store_true",
+                   help="сравнить наш π-формат с brotli-11 и zstd-19 и взять лучший (обёртка PIARX);"
+                        " по умолчанию используется только наш π-формат")
     c.add_argument("--from", dest="win_from", type=int, default=0,
                    help="начало окна словаря (байты π)")
     c.add_argument("--to", dest="win_to", type=int, default=0,

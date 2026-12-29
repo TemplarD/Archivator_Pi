@@ -85,7 +85,8 @@ class App(tk.Tk):
 
         btns = ttk.Frame(self, padding=10)
         btns.pack(fill="x")
-        for text, cmd in (("Сжать → .piarc", self.do_compress),
+        for text, cmd in (("Сжать (π-формат)", self.do_compress),
+                          ("Лучший из всех", self.do_compress_best),
                           ("Распаковать", self.do_decompress),
                           ("Инфо", self.do_info),
                           ("GPU", self.do_gpu),
@@ -145,6 +146,13 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------- actions
     def do_compress(self):
+        self._compress(best=False)
+
+    def do_compress_best(self):
+        """Отдельная кнопка: сравнить наш π-формат с brotli-11/zstd-19 и взять лучший."""
+        self._compress(best=True)
+
+    def _compress(self, best: bool = False):
         path = self.path.get()
         if not path or not Path(path).is_file():
             messagebox.showwarning("PIARC", "Выбери файл")
@@ -158,8 +166,8 @@ class App(tk.Tk):
             if len(pi_hex) % 2:
                 pi_hex = pi_hex[:-1]
             pi_bytes = bytes.fromhex(pi_hex)
-            blob, info = compress_best_with_codecs(data, pi_bytes,
-                                                   fast=len(data) > 50_000)
+            fn = compress_best_with_codecs if best else compress_best
+            blob, info = fn(data, pi_bytes, fast=len(data) > 50_000)
             out = Path(path + ".piarc")
             out.write_bytes(blob)
             back = decompress_any(blob, pi_bytes)
