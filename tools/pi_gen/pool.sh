@@ -32,12 +32,21 @@ echo "узлы: ${nodes[*]}  свободно(МБ, с резервом ${RESERV
 start=$(date +%s.%N)
 pids=()
 for i in $(seq 1 "$CNT"); do
-    # выбираем узел с максимумом свободной памяти
-    best=${nodes[0]}
+    # выбираем узел с максимумом свободной памяти, где ещё есть место под задачу
+    best=""
     for n in "${nodes[@]}"; do
-        [ "${FREE[$n]}" -gt "${FREE[$best]}" ] && best=$n
+        if [ "${FREE[$n]}" -ge 1024 ]; then
+            [ -z "$best" ] && best=$n
+            [ "${FREE[$n]}" -gt "${FREE[$best]}" ] && best=$n
+        fi
     done
-    FREE[$best]=$(( FREE[$best] - 2048 ))          # грубая оценка «сколько съест задача»
+    if [ -z "$best" ]; then
+        best=${nodes[0]}
+        echo "  (памяти на узлах мало — задача $i всё равно запускается на узле $best)"
+    fi
+    # оценка памяти задачи: ~1 КБ на 1 hex-цифру пиковых (P/Q/T) → N/1024 МБ × 3
+    need=$(( (N / 1024 / 1024) * 3 + 512 ))
+    FREE[$best]=$(( FREE[$best] - need ))
     out="${OUT}/pi_pool_${i}_${N}.bin"
     echo "  задача $i → узел $best → $out"
     NUMACTL="numactl --cpunodebind=${best} --membind=${best}"

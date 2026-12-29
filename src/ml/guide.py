@@ -58,12 +58,13 @@ class Guide:
         if cfgs is not None:
             cand = [(list(cfgs), WEIGHTS)]
         else:
-            cand = [(None, ML_DIR / "guide128.pt"), (None, WEIGHTS)]
+            cand = [(None, ML_DIR / "guide192.pt"), (None, ML_DIR / "guide128.pt"),
+                    (None, WEIGHTS)]
         for cf, wt in cand:
             try:
                 if cf is None:
-                    cj = ML_DIR / "guide128_cfgs.json"
-                    if wt.name == "guide128.pt" and cj.exists():
+                    cj = ML_DIR / (Path(wt).stem + "_cfgs.json")
+                    if cj.exists():
                         cf = [tuple(x) for x in json.loads(
                             cj.read_text(encoding="utf-8"))["cfgs"]]
                     else:
