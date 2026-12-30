@@ -161,10 +161,12 @@ def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
     blob, info = compress_best(data, pi_bytes, fast=fast, parallel=parallel,
                                prune_k=prune_k)
     pi_info = dict(info)                     # конфиг π-пути до сравнения с классикой
+    cands = {"pi": len(blob)}
     best = (blob, 0, info)
     try:
         import brotli
         b = brotli.compress(data, quality=11)
+        cands["brotli-11"] = len(b)
         if len(b) < len(best[0]):
             best = (b, 1, {"fmt": "brotli-11"})
     except Exception:                        # noqa: BLE001
@@ -172,6 +174,7 @@ def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
     try:
         import zstandard as zstd
         z = zstd.ZstdCompressor(level=19).compress(data)
+        cands["zstd-19"] = len(z)
         if len(z) < len(best[0]):
             best = (z, 2, {"fmt": "zstd-19"})
     except Exception:                        # noqa: BLE001
@@ -179,6 +182,7 @@ def compress_best_with_codecs(data: bytes, pi_bytes: bytes,
     payload, codec, info = best
     out = MAGIC_X + bytes((codec,)) + payload
     info = dict(info)
+    info["candidates"] = cands               # размеры всех вариантов (для отчёта --best)
     info["wrapper"] = {0: "pi", 1: "brotli", 2: "zstd"}[codec]
     if codec != 0:
         info["pi_info"] = pi_info          # конфиг π-пути (для --collect / обучения)

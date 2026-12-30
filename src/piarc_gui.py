@@ -87,6 +87,8 @@ class App(tk.Tk):
         btns.pack(fill="x")
         for text, cmd in (("Сжать (π-формат)", self.do_compress),
                           ("Лучший из всех", self.do_compress_best),
+                          ("Сжать brotli", self.do_compress_brotli),
+                          ("Сжать zstd", self.do_compress_zstd),
                           ("Распаковать", self.do_decompress),
                           ("Инфо", self.do_info),
                           ("GPU", self.do_gpu),
@@ -151,6 +153,34 @@ class App(tk.Tk):
     def do_compress_best(self):
         """Отдельная кнопка: сравнить наш π-формат с brotli-11/zstd-19 и взять лучший."""
         self._compress(best=True)
+
+    def do_compress_brotli(self):
+        self._classic("brotli")
+
+    def do_compress_zstd(self):
+        self._classic("zstd")
+
+    def _classic(self, codec: str):
+        """Прямое сжатие классическим кодеком (рядом с «Лучший из всех», без подмены π-формата)."""
+        path = self.path.get()
+        if not path or not Path(path).is_file():
+            messagebox.showwarning("PIARC", "Выбери файл")
+            return
+        try:
+            data = Path(path).read_bytes()
+            if codec == "brotli":
+                import brotli
+                blob, ext = brotli.compress(data, quality=11), ".br"
+            else:
+                import zstandard as zstd
+                blob, ext = zstd.ZstdCompressor(level=19).compress(data), ".zst"
+        except Exception as exc:                       # noqa: BLE001
+            self.msg(f"{codec}: не сжалось ({exc})")
+            return
+        out = Path(path + ext)
+        out.write_bytes(blob)
+        self.msg(f"{path} → {out}  ({codec})  orig={len(data):,}  архив={len(blob):,}  "
+                 f"ratio={len(blob)/max(len(data),1):.4f}")
 
     def _compress(self, best: bool = False):
         path = self.path.get()

@@ -149,7 +149,11 @@ def cmd_compress(a):
     print(f"  orig={len(data)}  архив={len(blob)}  π-gain={len(blob)-len(data):+d}  "
           f"ratio={ratio:.4f}")
     print(f"  режим={info['mode']}  " +
-          "  ".join(f"{k}={v}" for k, v in info.items() if k not in ("fmt", "mode")))
+          "  ".join(f"{k}={v}" for k, v in info.items()
+                   if k not in ("fmt", "mode", "candidates")))
+    if info.get("candidates"):
+        tbl = "  ".join(f"{k}={v} Б" for k, v in info["candidates"].items())
+        print(f"  сравнение вариантов: {tbl}  → взят {info.get('wrapper', info['mode'])}")
 
 
 def cmd_decompress(a):
